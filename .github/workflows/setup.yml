@@ -11,15 +11,24 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ekstrak ZIP
         run: |
-          if [ -f PDFScanner.zip ]; then
-            unzip -q PDFScanner.zip -d /tmp/x -x "PDFScanner/.github/*"
-            cp -a /tmp/x/PDFScanner/. .
-            git rm -q PDFScanner.zip
+          ZIP=$(ls *.zip 2>/dev/null | head -n1 || true)
+          if [ -n "$ZIP" ]; then
+            unzip -q "$ZIP" -d /tmp/x
+            SETTINGS=$(find /tmp/x -name settings.gradle.kts | head -n1)
+            if [ -z "$SETTINGS" ]; then echo "settings.gradle.kts tidak ada di ZIP"; exit 1; fi
+            SRC=$(dirname "$SETTINGS")
+            rm -rf "$SRC/.github"
+            cp -a "$SRC"/. .
+            git rm -q -f "$ZIP"
             git config user.name "github-actions"
             git config user.email "actions@github.com"
             git add -A
             git commit -m "Ekstrak proyek dari ZIP"
             git push
+          fi
+          if [ ! -f settings.gradle.kts ]; then
+            echo "Proyek belum ada. Unggah file ZIP proyek ke repo ini."
+            exit 1
           fi
       - uses: actions/setup-java@v4
         with:

@@ -3,6 +3,7 @@ package com.example.pdfscanner
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -22,26 +23,70 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-object Store {
-    fun dir(c: Context): File = File(c.filesDir, "pdfs").apply { mkdirs() }
+fun fmtSize(bytes: Long): String {
+    val kb = bytes / 1024.0
+    return if (kb >= 1024) String.format(Locale.US, "%.1f MB", kb / 1024) else String.format(Locale.US, "%.0f KB", kb)
+}
 
-    fun list(c: Context): List<File> =
-        dir(c).listFiles { f -> f.extension.equals("pdf", true) }
-            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+object Store {
+    const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+    /** Folder utama ("" ) atau subfolder kategori. */
+    fun dir(c: Context, folder: String = ""): File {
+        val base = File(c.filesDir, "pdfs")
+        val d = if (folder.isEmpty()) base else File(base, folder)
+        d.mkdirs()
+        return d
+    }
+
+    fun folders(c: Context): List<String> =
+        dir(c).listFiles { f -> f.isDirectory }?.map { it.name }?.sorted() ?: emptyList()
+
+    fun listAll(c: Context): List<File> =
+        dir(c).walkTopDown()
+            .filter { it.isFile && it.extension.equals("pdf", true) }
+            .sortedByDescending { it.lastModified() }
+            .toList()
+
+    fun folderOf(c: Context, f: File): String =
+        if (f.parentFile == dir(c)) "" else (f.parentFile?.name ?: "")
 
     private fun stamp() = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-
-    fun newFile(c: Context, prefix: String) = File(dir(c), "$prefix-${stamp()}.pdf")
 
     private fun clean(name: String) =
         name.replace(Regex("[^A-Za-z0-9 _.-]"), "_").trim().ifEmpty { "Dokumen" }
 
+    fun newFile(c: Context, prefix: String, folder: String = "") =
+        File(dir(c, folder), "$prefix-${stamp()}.pdf")
+
     /** Nama file mengikuti dokumen asal (mis. Laporan.docx -> Laporan.pdf). */
-    fun namedFile(c: Context, original: String): File {
+    fun namedFile(c: Context, original: String, folder: String = ""): File {
         val base = clean(original.substringBeforeLast('.'))
-        var f = File(dir(c), "$base.pdf")
-        if (f.exists()) f = File(dir(c), "$base-${stamp()}.pdf")
+        var f = File(dir(c, folder), "$base.pdf")
+        if (f.exists()) f = File(dir(c, folder), "$base-${stamp()}.pdf")
         return f
+    }
+
+    /** File hasil olahan di folder yang sama dengan file asal. */
+    fun sibling(f: File, suffix: String): File {
+        val parent = f.parentFile
+        var t = File(parent, "${f.nameWithoutExtension}-$suffix.pdf")
+        if (t.exists()) t = File(parent, "${f.nameWithoutExtension}-$suffix-${stamp()}.pdf")
+        return t
+    }
+
+    fun createFolder(c: Context, name: String): Boolean {
+        val n = clean(name)
+        val d = File(dir(c), n)
+        if (d.exists()) return false
+        return d.mkdirs()
+    }
+
+    fun move(c: Context, f: File, folder: String): Boolean {
+        var target = File(dir(c, folder), f.name)
+        if (target == f) return true
+        if (target.exists()) target = File(dir(c, folder), "${f.nameWithoutExtension}-${stamp()}.pdf")
+        return f.renameTo(target)
     }
 
     fun displayName(c: Context, uri: Uri): String? =
@@ -68,11 +113,11 @@ object Store {
         c.startActivity(Intent.createChooser(i, "Bagikan PDF"))
     }
 
-    /** Salin ke folder Download/PDF Scanner agar mudah diakses dari Files. */
-    fun saveToDownloads(c: Context, f: File) {
+    /** Salin ke Download/PDF Scanner agar mudah diakses dari aplikasi Files. */
+    fun saveToDownloads(c: Context, f: File, mime: String = "application/pdf") {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, f.name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+            put(MediaStore.Downloads.MIME_TYPE, mime)
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/PDF Scanner")
         }
         val target = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -82,14 +127,26 @@ object Store {
         }
     }
 
+    /** Simpan gambar ke Galeri (Pictures/PDF Scanner). */
+    fun saveImage(c: Context, bmp: Bitmap, name: String) {
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PDF Scanner")
+        }
+        val target = c.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Tidak bisa menyimpan gambar")
+        c.contentResolver.openOutputStream(target)!!.use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+    }
+
     fun print(c: Context, f: File) {
         val pm = c.getSystemService(Context.PRINT_SERVICE) as PrintManager
         pm.print(f.name, FilePrintAdapter(f), null)
     }
 
     fun rename(c: Context, f: File, newName: String): Boolean {
-        var n = clean(newName.removeSuffix(".pdf"))
-        val target = File(dir(c), "$n.pdf")
+        val n = clean(newName.removeSuffix(".pdf"))
+        val target = File(f.parentFile, "$n.pdf")
         if (target.exists()) return false
         return f.renameTo(target)
     }

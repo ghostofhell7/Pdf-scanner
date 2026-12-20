@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Kunci debug tetap (agar update APK bisa menimpa versi lama)
+val keyB64 = rootProject.file("debug.keystore.b64")
+val fixedKey = File(rootProject.projectDir, "app/build/fixed-debug.keystore")
+if (keyB64.exists()) {
+    fixedKey.parentFile.mkdirs()
+    fixedKey.writeBytes(java.util.Base64.getMimeDecoder().decode(keyB64.readText().trim()))
+}
+
 android {
     namespace = "com.example.pdfscanner"
     compileSdk = 34
@@ -11,8 +19,19 @@ android {
         applicationId = "com.example.pdfscanner"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            if (fixedKey.exists()) {
+                storeFile = fixedKey
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -54,4 +73,10 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
     // OCR teks (Latin/Indonesia), model ikut dalam aplikasi
     implementation("com.google.mlkit:text-recognition:16.0.0")
+    implementation("com.google.android.gms:play-services-tasks:18.2.0")
+
+    // Gabung/pisah/kunci PDF, watermark, tanda tangan, teks PDF
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // Akses folder cadangan (Google Drive, dll.) lewat Storage Access Framework
+    implementation("androidx.documentfile:documentfile:1.0.1")
 }

@@ -127,10 +127,10 @@ class PageWriter(
 object Converters {
 
     // ===== Foto -> PDF =====
-    fun imagesToPdf(c: Context, uris: List<Uri>, out: File) {
+    fun imagesToPdf(c: Context, uris: List<Uri>, out: File, enhance: Boolean = false) {
         val doc = PdfDocument()
         uris.forEachIndexed { i, uri ->
-            val bmp = loadBitmap(c, uri, 2200)
+            val bmp = loadBitmap(c, uri, 2200).let { if (enhance) Enhance.run(it) else it }
             val landscape = bmp.width > bmp.height
             val pw = if (landscape) 842 else 595
             val ph = if (landscape) 595 else 842
@@ -149,7 +149,7 @@ object Converters {
         doc.close()
     }
 
-    private fun loadBitmap(c: Context, uri: Uri, max: Int): Bitmap {
+    fun loadBitmap(c: Context, uri: Uri, max: Int): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         c.contentResolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1

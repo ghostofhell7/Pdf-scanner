@@ -33,6 +33,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -444,37 +450,37 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
     // ---------------------------------------------------------- Daftar ubin
 
     val homeTiles = listOf(
-        TileSpec("📷", "Scan Kamera", "Crop & Filter", Color(0xFF3B82F6)) { startScan("doc") },
-        TileSpec("🪪", "Scan KTP/ID", "2 Sisi, 1 halaman", Color(0xFF22C55E)) { startScan("id") },
-        TileSpec("🖼️", "Foto → PDF", "Banyak foto", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
-        TileSpec("📄", "Office → PDF", "Word, Excel, PPT", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) },
-        TileSpec("🔗", "Gabung PDF", "Satukan file", Color(0xFF8B5CF6)) { showMerge = true },
-        TileSpec("🔤", "Salin Teks", "OCR dari foto", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") }
+        TileSpec(R.drawable.ic_t_camera, "Scan Kamera", "Crop & Filter", Color(0xFF3B82F6)) { startScan("doc") },
+        TileSpec(R.drawable.ic_t_id, "Scan KTP/ID", "2 Sisi, 1 halaman", Color(0xFF22C55E)) { startScan("id") },
+        TileSpec(R.drawable.ic_t_photo, "Foto → PDF", "Banyak foto", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
+        TileSpec(R.drawable.ic_t_office, "Office → PDF", "Word, Excel, PPT", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) },
+        TileSpec(R.drawable.ic_t_merge, "Gabung PDF", "Satukan file", Color(0xFF8B5CF6)) { showMerge = true },
+        TileSpec(R.drawable.ic_t_ocr, "Salin Teks", "OCR dari foto", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") }
     )
 
     val createTiles = listOf(
-        TileSpec("📷", "Scan Kamera", "Deteksi tepi & crop otomatis", Color(0xFF3B82F6)) { startScan("doc") },
-        TileSpec("🪪", "Scan KTP/ID", "Depan-belakang dalam satu halaman", Color(0xFF22C55E)) { startScan("id") },
-        TileSpec("🖼️", "Foto → PDF", "Banyak foto sekaligus", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
-        TileSpec("✨", "Perjelas Foto", "Pertajam & putihkan kertas", Color(0xFFEC4899)) { enhanceNext = true; imagesPicker.launch("image/*") },
-        TileSpec("📄", "Office → PDF", "Word, Excel, PowerPoint", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) }
+        TileSpec(R.drawable.ic_t_camera, "Scan Kamera", "Deteksi tepi & crop otomatis", Color(0xFF3B82F6)) { startScan("doc") },
+        TileSpec(R.drawable.ic_t_id, "Scan KTP/ID", "Depan-belakang dalam satu halaman", Color(0xFF22C55E)) { startScan("id") },
+        TileSpec(R.drawable.ic_t_photo, "Foto → PDF", "Banyak foto sekaligus", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
+        TileSpec(R.drawable.ic_t_sparkle, "Perjelas Foto", "Pertajam & putihkan kertas", Color(0xFFEC4899)) { enhanceNext = true; imagesPicker.launch("image/*") },
+        TileSpec(R.drawable.ic_t_office, "Office → PDF", "Word, Excel, PowerPoint", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) }
     )
     val convertTiles = listOf(
-        TileSpec("📝", "PDF → Word", "Konversi ke .docx", Color(0xFF2563EB)) { pick("docx") },
-        TileSpec("📊", "PDF → Excel", "Konversi ke .xlsx", Color(0xFF16A34A)) { pick("xlsx") },
-        TileSpec("🖼️", "PDF → Gambar", "Simpan ke Galeri", Color(0xFFF59E0B)) { pick("images") },
-        TileSpec("🔤", "OCR Foto", "Foto menjadi teks", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") },
-        TileSpec("🔎", "PDF Bisa Dicari", "OCR pada hasil scan", Color(0xFF0EA5E9)) { pick("ocr") }
+        TileSpec(R.drawable.ic_t_word, "PDF → Word", "Konversi ke .docx", Color(0xFF2563EB)) { pick("docx") },
+        TileSpec(R.drawable.ic_t_excel, "PDF → Excel", "Konversi ke .xlsx", Color(0xFF16A34A)) { pick("xlsx") },
+        TileSpec(R.drawable.ic_t_photo, "PDF → Gambar", "Simpan ke Galeri", Color(0xFFF59E0B)) { pick("images") },
+        TileSpec(R.drawable.ic_t_ocr, "OCR Foto", "Foto menjadi teks", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") },
+        TileSpec(R.drawable.ic_t_search, "PDF Bisa Dicari", "OCR pada hasil scan", Color(0xFF0EA5E9)) { pick("ocr") }
     )
     val editTiles = listOf(
-        TileSpec("🔗", "Gabung PDF", "Satukan beberapa file", Color(0xFF8B5CF6)) { showMerge = true },
-        TileSpec("✂️", "Pisah PDF", "Pecah halaman PDF", Color(0xFFEF4444)) { pick("split") },
-        TileSpec("🗜️", "Kompres PDF", "Kurangi ukuran file", Color(0xFF14B8A6)) { pick("compress") },
-        TileSpec("🔒", "Proteksi PDF", "Kata sandi dokumen", Color(0xFFF59E0B)) { pick("protect") },
-        TileSpec("✏️", "Edit PDF", "Teks, tanda tangan, gambar", Color(0xFF3B82F6)) { pick("edit") },
-        TileSpec("💧", "Watermark", "Tulisan transparan", Color(0xFF64748B)) { pick("wm") },
-        TileSpec("✨", "Perjelas PDF", "Upscale dokumen", Color(0xFFEC4899)) { pick("enhance") },
-        TileSpec("📁", "Riwayat & Folder", "Kelola dokumen", Color(0xFF22C55E)) { tab = 1 }
+        TileSpec(R.drawable.ic_t_merge, "Gabung PDF", "Satukan beberapa file", Color(0xFF8B5CF6)) { showMerge = true },
+        TileSpec(R.drawable.ic_t_split, "Pisah PDF", "Pecah halaman PDF", Color(0xFFEF4444)) { pick("split") },
+        TileSpec(R.drawable.ic_t_compress, "Kompres PDF", "Kurangi ukuran file", Color(0xFF14B8A6)) { pick("compress") },
+        TileSpec(R.drawable.ic_t_lock, "Proteksi PDF", "Kata sandi dokumen", Color(0xFFF59E0B)) { pick("protect") },
+        TileSpec(R.drawable.ic_t_edit, "Edit PDF", "Teks, tanda tangan, gambar", Color(0xFF3B82F6)) { pick("edit") },
+        TileSpec(R.drawable.ic_t_drop, "Watermark", "Tulisan transparan", Color(0xFF64748B)) { pick("wm") },
+        TileSpec(R.drawable.ic_t_sparkle, "Perjelas PDF", "Upscale dokumen", Color(0xFFEC4899)) { pick("enhance") },
+        TileSpec(R.drawable.ic_t_folder, "Riwayat & Folder", "Kelola dokumen", Color(0xFF22C55E)) { tab = 1 }
     )
 
     val fileRow: @Composable (File) -> Unit = { f ->
@@ -531,26 +537,54 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Image(
-                                    painterResource(R.drawable.ic_launcher),
+                                    painterResource(R.drawable.logo_app),
                                     contentDescription = null,
-                                    modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp))
+                                    modifier = Modifier.size(68.dp)
                                 )
-                                Spacer(Modifier.width(14.dp))
+                                Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("PDF Scanner", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                    Text("by Andrian", fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
+                                    Text(
+                                        buildAnnotatedString {
+                                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("PDF ") }
+                                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("Scanner") }
+                                        },
+                                        fontSize = 28.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "by Andrian",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Box(
+                                            Modifier.weight(1f).height(1.dp)
+                                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
+                                        )
+                                    }
                                 }
-                                TextButton(onClick = { tab = 3 }) { Text("⚙️", fontSize = 22.sp) }
+                                Spacer(Modifier.width(10.dp))
+                                Box(
+                                    Modifier.size(48.dp).shadow(6.dp, CircleShape).clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .clickable { tab = 3 },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Image(
+                                        painterResource(R.drawable.ic_n_gear),
+                                        contentDescription = null,
+                                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)),
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
                         }
                         item { HeroCard { startScan("doc") } }
+                        item { SectionTitle("Fitur Utama", "Lihat Semua") { tab = 2 } }
                         item { TileGrid(homeTiles, 3) }
-                        item {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { SectionTitle("File Terbaru") }
-                                TextButton(onClick = { tab = 1 }) { Text("Lihat Semua ›") }
-                            }
-                        }
+                        item { SectionTitle("File Terbaru", "Lihat Semua") { tab = 1 } }
                         if (all.isEmpty()) item { Text("Belum ada file. Mulai dengan Scan Sekarang.") }
                         items(all.take(3), key = { it.absolutePath }) { f -> fileRow(f) }
                     }
@@ -607,9 +641,9 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item { Text("Pengaturan", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                            item { ThemeSegment(themeMode) { onTheme(it) } }
                             item {
                                 SettingGroup("Tampilan") {
-                                    SettingRow("Tema", listOf("Ikuti sistem", "Gelap", "Terang")[themeMode]) { choice = "theme" }
                                     SettingRow("Latar belakang dashboard", (BG_PRESETS.map { it.name } + "Foto sendiri")[bgSel.coerceIn(0, 5)]) { choice = "bg" }
                                 }
                             }
@@ -662,7 +696,7 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                             }
                             item {
                                 SettingGroup("Tentang") {
-                                    SettingRow("PDF Scanner by Andrian", "v2.2") { }
+                                    SettingRow("PDF Scanner by Andrian", "v2.3") { }
                                 }
                             }
                         }

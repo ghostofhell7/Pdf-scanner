@@ -21,8 +21,8 @@ android {
         applicationId = "com.example.pdfscanner"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.2"
+        versionCode = 4
+        versionName = "2.3"
     }
 
     signingConfigs {

@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -33,9 +34,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -116,6 +120,10 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
     var serverDialog by remember { mutableStateOf(false) }
     var pendingKey by remember { mutableStateOf("") }
     var editFile by remember { mutableStateOf<File?>(null) }
+    val shots = remember { mutableStateListOf<Uri>() }
+    var camUri by remember { mutableStateOf<Uri?>(null) }
+    var camPurpose by remember { mutableStateOf("doc") }
+    var showCamDialog by remember { mutableStateOf(false) }
 
     val outFolder = filter ?: ""
     val visible = all.filter { f ->
@@ -345,7 +353,72 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
         }
     }
 
+    fun finishShots() {
+        val list = shots.toList()
+        shots.clear()
+        showCamDialog = false
+        if (list.isEmpty()) return
+        val enh = Prefs.camEnhance(ctx)
+        if (camPurpose == "id") {
+            task("Menyusun KTP/ID…") {
+                val out = Store.newFile(ctx, "KTP", outFolder)
+                Extra.idCardToPdf(ctx, list, out)
+                out
+            }
+        } else {
+            task("Membuat PDF…") {
+                val out = Store.newFile(ctx, "Scan", outFolder)
+                Converters.imagesToPdf(ctx, list, out, enh)
+                out
+            }
+        }
+    }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) shots.add(u)
+        if (shots.isNotEmpty()) {
+            if (camPurpose == "id" && shots.size >= 2) finishShots() else showCamDialog = true
+        }
+    }
+
+    fun shoot() {
+        val dir = File(ctx.cacheDir, "cam").apply { mkdirs() }
+        val f = File(dir, "shot-${System.currentTimeMillis()}.jpg")
+        val u = Store.uri(ctx, f)
+        camUri = u
+        try {
+            takePicture.launch(u)
+        } catch (e: Exception) {
+            say("Kamera tidak tersedia: ${e.message}")
+        }
+    }
+
+    fun startManual(purpose: String) {
+        camPurpose = purpose
+        shots.clear()
+        shoot()
+    }
+
+    val bgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        val bmp = Converters.loadBitmap(ctx, uri, 1600)
+                        File(ctx.filesDir, "bg.jpg").outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+                    }
+                    Prefs.setBg(ctx, 5)
+                    prefTick++
+                } catch (e: Exception) {
+                    say("Gagal memakai foto: ${e.message}")
+                }
+            }
+        }
+    }
+
     fun startScan(mode: String) {
+        if (Prefs.camMode(ctx) == 1) { startManual(mode); return }
         scanMode = mode
         val b = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
@@ -421,10 +494,29 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
 
     // ---------------------------------------------------------- Tampilan utama
 
-    val bg = if (dark) listOf(Color(0xFF16285A), Color(0xFF0B0F1E), Color(0xFF0B0F1E))
-    else listOf(Color(0xFFD9E4FF), Color(0xFFF4F6FF), Color(0xFFF4F6FF))
+    val bgChoice = remember(prefTick) { Prefs.bg(ctx) }
+    val bgImage = remember(prefTick) {
+        BitmapFactory.decodeFile(File(ctx.filesDir, "bg.jpg").absolutePath)?.asImageBitmap()
+    }
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(bg))) {
+    Box(Modifier.fillMaxSize()) {
+        if (bgChoice == 5 && bgImage != null) {
+            Image(
+                bitmap = bgImage,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(Modifier.fillMaxSize().background(if (dark) Color(0xB3000000) else Color(0x99FFFFFF)))
+        } else {
+            val preset = BG_PRESETS[bgChoice.coerceIn(0, BG_PRESETS.size - 1)]
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (dark) preset.dark else preset.light)))
+        }
+        Surface(
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.fillMaxSize()
+        ) {
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snack) },
@@ -438,15 +530,15 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                     ) {
                         item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                PdfBadge()
-                                Spacer(Modifier.width(12.dp))
+                                Image(
+                                    painterResource(R.drawable.ic_launcher),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(60.dp).clip(RoundedCornerShape(16.dp))
+                                )
+                                Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("PDF Scanner", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        "Scan, konversi, dan olah PDF dengan mudah",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                    Text("by Andrian", fontSize = 14.sp, color = MaterialTheme.colorScheme.secondary)
                                 }
                                 TextButton(onClick = { tab = 3 }) { Text("⚙️", fontSize = 22.sp) }
                             }
@@ -507,6 +599,9 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                         val quality = remember(prefTick) { Prefs.quality(ctx) }
                         val tree = remember(treeVersion) { Backup.treeUri(ctx) }
                         val server = remember(prefTick) { Remote.url(ctx) }
+                        val camMode = remember(prefTick) { Prefs.camMode(ctx) }
+                        val camEnh = remember(prefTick) { Prefs.camEnhance(ctx) }
+                        val bgSel = remember(prefTick) { Prefs.bg(ctx) }
                         LazyColumn(
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -515,6 +610,23 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                             item {
                                 SettingGroup("Tampilan") {
                                     SettingRow("Tema", listOf("Ikuti sistem", "Gelap", "Terang")[themeMode]) { choice = "theme" }
+                                    SettingRow("Latar belakang dashboard", (BG_PRESETS.map { it.name } + "Foto sendiri")[bgSel.coerceIn(0, 5)]) { choice = "bg" }
+                                }
+                            }
+                            item {
+                                Column {
+                                SettingGroup("Kamera") {
+                                    SettingRow("Mode kamera", listOf("Scanner Google", "Kamera manual")[camMode]) { choice = "cam" }
+                                    SettingRow("Perjelas hasil kamera manual", if (camEnh) "Aktif" else "Mati") {
+                                        Prefs.setCamEnhance(ctx, !camEnh); prefTick++
+                                    }
+                                }
+                                Text(
+                                    "Layar kamera Scanner Google punya tombol Manual / Auto capture sendiri. Pilih \"Kamera manual\" agar tidak ada auto capture sama sekali.",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp)
+                                )
                                 }
                             }
                             item {
@@ -550,7 +662,7 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                             }
                             item {
                                 SettingGroup("Tentang") {
-                                    SettingRow("PDF Scanner", "v2.1") { }
+                                    SettingRow("PDF Scanner by Andrian", "v2.2") { }
                                 }
                             }
                         }
@@ -569,6 +681,7 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                 }
             }
         }
+    }
     }
 
     // ---------------------------------------------------------- Dialog umum
@@ -672,6 +785,21 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
     // ---------------------------------------------------------- Dialog pengaturan
 
     when (choice) {
+        "cam" -> ChoiceDialog(
+            "Mode kamera",
+            listOf("Scanner Google (ada tombol Manual/Auto)", "Kamera manual (tanpa auto capture)"),
+            Prefs.camMode(ctx),
+            { choice = "" }
+        ) { Prefs.setCamMode(ctx, it); prefTick++; choice = "" }
+        "bg" -> ChoiceDialog(
+            "Latar belakang dashboard",
+            BG_PRESETS.map { it.name } + "Foto dari galeri…",
+            Prefs.bg(ctx),
+            { choice = "" }
+        ) { i ->
+            choice = ""
+            if (i == 5) bgPicker.launch("image/*") else { Prefs.setBg(ctx, i); prefTick++ }
+        }
         "theme" -> ChoiceDialog("Tema", listOf("Ikuti sistem", "Gelap", "Terang"), themeMode, { choice = "" }) {
             onTheme(it); choice = ""
         }
@@ -717,6 +845,23 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
     }
 
     // ---------------------------------------------------------- Dialog alat PDF
+
+    if (showCamDialog) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("${shots.size} foto diambil") },
+            text = {
+                Text(if (camPurpose == "id") "Ambil sisi berikutnya (belakang)." else "Tambah halaman lagi atau selesai dan buat PDF.")
+            },
+            confirmButton = { TextButton(onClick = { showCamDialog = false; shoot() }) { Text("Tambah foto") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { shots.clear(); showCamDialog = false }) { Text("Batal") }
+                    TextButton(onClick = { finishShots() }) { Text("Selesai") }
+                }
+            }
+        )
+    }
 
     tool?.let { t ->
         when (t) {

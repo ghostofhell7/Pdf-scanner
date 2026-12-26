@@ -1,4 +1,4 @@
-# PDF Scanner v2.1 (Android)
+# PDF Scanner v2.2 (Android) by Andrian
 
 Aplikasi Android untuk **scan, konversi, dan olah PDF**. Tanpa batas scan, tanpa iklan. APK dibangun otomatis oleh GitHub Actions.
 
@@ -9,6 +9,12 @@ Aplikasi Android untuk **scan, konversi, dan olah PDF**. Tanpa batas scan, tanpa
 - **Tools:** semua fitur dikelompokkan (Buat PDF, Konversi, Olah PDF). Alat yang butuh PDF akan meminta Anda memilih file dari aplikasi atau dari penyimpanan.
 - **Setting:** tema (sistem/gelap/terang), ukuran kertas (A4/Letter), kualitas foto, cadangan Google Drive, server konversi, tanda tangan.
 - Ikon memakai emoji agar proyek tetap ringan. Halaman crop/filter/preview scan memakai layar bawaan Google ML Kit.
+
+**Baru di v2.2**
+- Logo baru (dokumen PDF di atas pemindai) dan tulisan "by Andrian" di header; teks subjudul dihapus, ukuran font disesuaikan.
+- **Latar belakang dashboard** bisa diganti: Biru malam, Ungu, Hijau, Merah marun, Polos, atau **foto dari galeri** (Setting → Tampilan).
+- **Mode kamera** (Setting → Kamera): *Scanner Google* (ada tombol Manual/Auto capture di layar kamera itu sendiri, Google tidak menyediakan cara mematikannya dari aplikasi lain) atau **Kamera manual** (tanpa auto capture sama sekali; foto diambil satu per satu lalu dijadikan PDF, dengan opsi perjelas otomatis). Kamera manual tidak punya crop otomatis.
+- Perbaikan: teks judul di Home yang terbaca gelap pada tema gelap.
 
 ## 1. Fitur
 

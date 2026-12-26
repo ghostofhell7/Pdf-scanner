@@ -722,6 +722,13 @@ object Prefs {
     fun quality(c: Context) = p(c).getInt("quality", 0)
     fun setQuality(c: Context, v: Int) = p(c).edit().putInt("quality", v).apply()
 
+    fun camMode(c: Context) = p(c).getInt("cam", 0)
+    fun setCamMode(c: Context, v: Int) = p(c).edit().putInt("cam", v).apply()
+    fun camEnhance(c: Context) = p(c).getBoolean("camEnh", true)
+    fun setCamEnhance(c: Context, v: Boolean) = p(c).edit().putBoolean("camEnh", v).apply()
+    fun bg(c: Context) = p(c).getInt("bg", 0)
+    fun setBg(c: Context, v: Int) = p(c).edit().putInt("bg", v).apply()
+
     fun reload(c: Context) {
         if (paper(c) == 1) { Paper.w = 612; Paper.h = 792 } else { Paper.w = 595; Paper.h = 842 }
         Paper.maxPx = when (quality(c)) { 1 -> 1600; 2 -> 1100; else -> 2200 }

@@ -52,6 +52,16 @@ val LightScheme = lightColorScheme(
     onSurfaceVariant = Color(0xFF4B5563)
 )
 
+class BgPreset(val name: String, val dark: List<Color>, val light: List<Color>)
+
+val BG_PRESETS = listOf(
+    BgPreset("Biru malam", listOf(Color(0xFF16285A), Color(0xFF0B0F1E), Color(0xFF0B0F1E)), listOf(Color(0xFFD9E4FF), Color(0xFFF4F6FF), Color(0xFFF4F6FF))),
+    BgPreset("Ungu", listOf(Color(0xFF2E1A5E), Color(0xFF0F0B1E), Color(0xFF0F0B1E)), listOf(Color(0xFFE6DDFF), Color(0xFFF7F4FF), Color(0xFFF7F4FF))),
+    BgPreset("Hijau", listOf(Color(0xFF0F3D2E), Color(0xFF07130E), Color(0xFF07130E)), listOf(Color(0xFFD7F5E6), Color(0xFFF3FBF7), Color(0xFFF3FBF7))),
+    BgPreset("Merah marun", listOf(Color(0xFF4A1426), Color(0xFF14070C), Color(0xFF14070C)), listOf(Color(0xFFFFDDE5), Color(0xFFFFF4F6), Color(0xFFFFF4F6))),
+    BgPreset("Polos", listOf(Color(0xFF0B0F1E), Color(0xFF0B0F1E), Color(0xFF0B0F1E)), listOf(Color(0xFFF4F6FF), Color(0xFFF4F6FF), Color(0xFFF4F6FF)))
+)
+
 class TileSpec(val emoji: String, val title: String, val sub: String, val color: Color, val onClick: () -> Unit)
 
 @Composable
@@ -98,7 +108,7 @@ fun HomeTile(modifier: Modifier, s: TileSpec) {
 
 @Composable
 fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable

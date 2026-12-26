@@ -130,10 +130,10 @@ object Converters {
     fun imagesToPdf(c: Context, uris: List<Uri>, out: File, enhance: Boolean = false) {
         val doc = PdfDocument()
         uris.forEachIndexed { i, uri ->
-            val bmp = loadBitmap(c, uri, 2200).let { if (enhance) Enhance.run(it) else it }
+            val bmp = loadBitmap(c, uri, Paper.maxPx).let { if (enhance) Enhance.run(it) else it }
             val landscape = bmp.width > bmp.height
-            val pw = if (landscape) 842 else 595
-            val ph = if (landscape) 595 else 842
+            val pw = if (landscape) Paper.h else Paper.w
+            val ph = if (landscape) Paper.w else Paper.h
             val page = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, i + 1).create())
             val m = 24f
             val scale = minOf((pw - 2 * m) / bmp.width, (ph - 2 * m) / bmp.height)
@@ -265,7 +265,7 @@ object Converters {
     fun docxToPdf(c: Context, uri: Uri, out: File) {
         val blocks = c.contentResolver.openInputStream(uri)!!.use { parseDocx(it) }
         val doc = PdfDocument()
-        val w = PageWriter(doc, 595, 842, 56f)
+        val w = PageWriter(doc, Paper.w, Paper.h, 56f)
         val base = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11f; color = Color.BLACK }
         for (b in blocks) {
             when (b) {
@@ -437,7 +437,7 @@ object Converters {
             val rows = allRows.take(3000)
             val cols = rows.maxOf { it.size }
             val landscape = cols > 5
-            val w = if (landscape) PageWriter(doc, 842, 595, 32f) else PageWriter(doc, 595, 842, 32f)
+            val w = if (landscape) PageWriter(doc, Paper.h, Paper.w, 32f) else PageWriter(doc, Paper.w, Paper.h, 32f)
             val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = Color.BLACK }
             if (sheets.size > 1) {
                 w.drawLayout(makeLayout(name, boldPaint(12f), w.width.toInt()), w.margin)

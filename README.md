@@ -1,6 +1,14 @@
-# PDF Scanner v2 (Android)
+# PDF Scanner v2.1 (Android)
 
 Aplikasi Android untuk **scan, konversi, dan olah PDF**. Tanpa batas scan, tanpa iklan. APK dibangun otomatis oleh GitHub Actions.
+
+## 0. Tampilan baru (v2.1)
+- **Home:** header gradasi, tombol besar *Scan Sekarang*, 6 ubin pintas, daftar *File Terbaru*.
+- **Bar bawah:** Home, File, tombol kamera di tengah (scan cepat), Tools, Setting.
+- **File:** pencarian, folder/kategori, menu ⋮ per file (Alat PDF, bagikan, cetak, pindah, ganti nama, hapus).
+- **Tools:** semua fitur dikelompokkan (Buat PDF, Konversi, Olah PDF). Alat yang butuh PDF akan meminta Anda memilih file dari aplikasi atau dari penyimpanan.
+- **Setting:** tema (sistem/gelap/terang), ukuran kertas (A4/Letter), kualitas foto, cadangan Google Drive, server konversi, tanda tangan.
+- Ikon memakai emoji agar proyek tetap ringan. Halaman crop/filter/preview scan memakai layar bawaan Google ML Kit.
 
 ## 1. Fitur
 
@@ -20,7 +28,8 @@ Aplikasi Android untuk **scan, konversi, dan olah PDF**. Tanpa batas scan, tanpa
 - ✨ Perjelas / upscale dokumen PDF (+ OCR)
 - 💧 Watermark teks
 - ✍️ Tanda tangan (gambar tanda tangan, tempel di halaman dan posisi pilihan)
-- 🖼️ PDF → Gambar (JPG) ke Galeri; 📝 PDF → Word (.docx) ke Download (halaman hasil scan dibaca dengan OCR)
+- ✏️ Edit PDF: tambah teks (3 ukuran), tanda tangan, tambah gambar/logo, dengan pilihan halaman dan 9 posisi
+- 🖼️ PDF → Gambar (JPG) ke Galeri; 📝 PDF → Word (.docx) dan 📊 PDF → Excel (.xlsx) ke Download (halaman hasil scan dibaca dengan OCR)
 
 **Mengelola**
 - 📁 Folder/kategori, pindahkan file, pencarian nama file
@@ -41,9 +50,9 @@ Syarat HP: Android 10+, Google Play Services.
 - **KTP/ID:** ketuk *Scan KTP/ID*, foto sisi depan, lalu sisi belakang. Hasil: 1 halaman berisi dua sisi.
 - **Gabung:** ketuk *Gabung PDF*, centang file sesuai urutan yang diinginkan (nomor tampil), ketuk Gabung.
 - **Alat:** ketuk **Alat** pada file, pilih fungsi. Hasil disimpan sebagai file baru dengan akhiran (`-ocr`, `-kecil`, `-ttd`, dst.), file asli tidak berubah.
-- **Tanda tangan:** Pengaturan (atau di dialog Tanda tangan) → gambar tanda tangan dengan jari → pilih halaman dan posisi.
+- **Edit PDF / tanda tangan:** Tools → Edit PDF → pilih file → Tambah teks / Tanda tangan / Tambah gambar → pilih halaman dan posisi. Tanda tangan digambar sekali (Setting → Tanda tangan) lalu dipakai ulang.
 - **Folder:** tombol **+ Folder** di atas riwayat. Pilih chip folder untuk menyaring; file baru masuk ke folder yang sedang dipilih. Pindahkan lewat menu ⋮.
-- **Cadangan ke Google Drive:** Pengaturan → *Pilih folder cadangan* → pada pemilih file pilih **Drive** (perlu aplikasi Google Drive terpasang) lalu folder tujuan. Sesudah itu setiap PDF baru disalin otomatis; *Cadangkan sekarang* untuk file yang sudah ada.
+- **Cadangan ke Google Drive:** Setting → *Folder cadangan* → pada pemilih file pilih **Drive** (perlu aplikasi Google Drive terpasang) lalu folder tujuan. Sesudah itu setiap PDF baru disalin otomatis; *Cadangkan sekarang* untuk file yang sudah ada.
 
 ## 4. Server konversi opsional (untuk .doc/.xls/.ppt dan hasil Word yang persis)
 Aplikasi dapat mengirim dokumen ke server **Gotenberg** (LibreOffice di dalam Docker) dan menerima PDF.
@@ -58,7 +67,7 @@ Letakkan di VPS atau layanan hosting container, pasang HTTPS, lalu isi alamatnya
 - **Perjelas/upscale** memakai pembesaran + penyesuaian cahaya + penajaman (bukan AI). Teks buram parah tidak bisa dipulihkan. Untuk hasil AI, lihat bagian 7.
 - **Tanda tangan** berupa gambar yang ditempel, **bukan** tanda tangan digital kriptografis bersertifikat.
 - **Kunci PDF** memakai enkripsi standar 128-bit. Kata sandi yang hilang tidak bisa dipulihkan.
-- **PDF → Word** menghasilkan teks polos (tanpa tata letak, tabel, atau gambar).
+- **PDF → Word** menghasilkan teks polos (tanpa tata letak, tabel, atau gambar). **PDF → Excel** memecah tiap baris teks menjadi kolom pada spasi ganda, jadi bagus untuk PDF berisi tabel teks, kurang akurat untuk tata letak rumit atau hasil scan.
 - **KTP:** simpan dan bagikan dengan hati-hati. Tambahkan watermark (mis. "Untuk keperluan X, tanggal ...") sebelum mengirim fotokopi KTP.
 - Kode ditulis tanpa uji kompilasi di mesin saya; bila build gagal, kirim log error untuk diperbaiki.
 
@@ -66,7 +75,8 @@ Letakkan di VPS atau layanan hosting container, pasang HTTPS, lalu isi alamatnya
 ```
 ├── debug.keystore.b64            ← kunci tanda tangan tetap
 ├── app/src/main/java/com/example/pdfscanner/
-│   ├── MainActivity.kt           ← tampilan dan alur kerja
+│   ├── MainActivity.kt           ← layar (Home/File/Tools/Setting) dan alur kerja
+│   ├── Ui.kt                     ← tema, ubin, bar bawah, komponen
 │   ├── Converters.kt             ← foto/Word/Excel → PDF
 │   ├── PdfTools.kt               ← alat PDF, OCR, perjelas, cadangan, server, KTP, PPTX
 │   └── Store.kt                  ← folder, simpan, bagikan, cetak

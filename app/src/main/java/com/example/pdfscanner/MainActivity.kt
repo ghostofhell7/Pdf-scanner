@@ -3,6 +3,8 @@ package com.example.pdfscanner
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -20,12 +22,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -33,10 +38,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -47,30 +51,43 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Prefs.reload(this)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { App(this) }
+            val sys = isSystemInDarkTheme()
+            var mode by remember { mutableStateOf(Prefs.theme(this@MainActivity)) }
+            val dark = when (mode) {
+                1 -> true
+                2 -> false
+                else -> sys
+            }
+            MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme) {
+                App(this@MainActivity, dark, mode) {
+                    mode = it
+                    Prefs.setTheme(this@MainActivity, it)
+                }
             }
         }
     }
 }
 
 sealed class Tool {
+    class Pick(val key: String) : Tool()
     class Menu(val f: File) : Tool()
+    class Split(val f: File) : Tool()
+    class Protect(val f: File) : Tool()
     class Input(val f: File, val kind: String) : Tool()
     class Compress(val f: File) : Tool()
-    class Sign(val f: File) : Tool()
+    class Edit(val f: File) : Tool()
+    class Place(val f: File, val kind: String, val img: Uri? = null) : Tool()
 }
 
 @Composable
-fun App(activity: Activity) {
+fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Unit) {
     val ctx = activity
     val scope = rememberCoroutineScope()
     val snack = remember { SnackbarHostState() }
@@ -78,6 +95,7 @@ fun App(activity: Activity) {
 
     var all by remember { mutableStateOf(Store.listAll(ctx)) }
     var folders by remember { mutableStateOf(Store.folders(ctx)) }
+    var tab by remember { mutableStateOf(0) }
     var filter by remember { mutableStateOf<String?>(null) } // null = semua, "" = utama
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf<String?>(null) }
@@ -87,13 +105,17 @@ fun App(activity: Activity) {
     var moving by remember { mutableStateOf<File?>(null) }
     var newFolder by remember { mutableStateOf(false) }
     var showMerge by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
     var tool by remember { mutableStateOf<Tool?>(null) }
     var scanMode by remember { mutableStateOf("doc") }
     var enhanceNext by remember { mutableStateOf(false) }
     var showSigPad by remember { mutableStateOf(false) }
     var sigVersion by remember { mutableStateOf(0) }
     var treeVersion by remember { mutableStateOf(0) }
+    var prefTick by remember { mutableStateOf(0) }
+    var choice by remember { mutableStateOf("") }
+    var serverDialog by remember { mutableStateOf(false) }
+    var pendingKey by remember { mutableStateOf("") }
+    var editFile by remember { mutableStateOf<File?>(null) }
 
     val outFolder = filter ?: ""
     val visible = all.filter { f ->
@@ -124,6 +146,87 @@ fun App(activity: Activity) {
             } finally {
                 busy = null
             }
+        }
+    }
+
+    // ---------------------------------------------------------- Menjalankan alat PDF
+
+    fun runTool(f: File, kind: String, arg: String) {
+        val before = f.length()
+        when (kind) {
+            "split" -> task("Mengambil halaman…") {
+                val o = Store.sibling(f, "hal"); PdfTools.extractPages(ctx, f, arg, o); o
+            }
+            "splitAll" -> task("Memisah halaman…") { PdfTools.splitAll(ctx, f) }
+            "lock" -> task("Mengunci PDF…") {
+                val o = Store.sibling(f, "terkunci"); PdfTools.lock(ctx, f, arg, o); o
+            }
+            "unlock" -> task("Membuka kunci…") {
+                val o = Store.sibling(f, "terbuka"); PdfTools.unlock(ctx, f, arg, o); o
+            }
+            "wm" -> task("Menambah watermark…") {
+                val o = Store.sibling(f, "wm"); PdfTools.watermark(ctx, f, arg, o); o
+            }
+            "ocr" -> task("Membaca teks (OCR)…") {
+                val o = Store.sibling(f, "ocr"); PdfTools.rebuild(ctx, f, o, 2.5f, 0.8f, true, false); o
+            }
+            "enhance" -> task("Memperjelas dokumen…") {
+                val o = Store.sibling(f, "jelas"); PdfTools.rebuild(ctx, f, o, 3f, 0.85f, true, true); o
+            }
+            "c1", "c2", "c3" -> task(
+                "Mengompres…",
+                msg = { "Ukuran ${fmtSize(before)} → ${fmtSize(it.length())}" }
+            ) {
+                val (sc, q) = when (kind) {
+                    "c1" -> 2.5f to 0.85f
+                    "c2" -> 2.0f to 0.65f
+                    else -> 1.5f to 0.45f
+                }
+                val o = Store.sibling(f, "kecil"); PdfTools.rebuild(ctx, f, o, sc, q, false, false); o
+            }
+            "images" -> task("Menyimpan gambar…", msg = { "Gambar disimpan di Pictures/PDF Scanner" }) {
+                PdfTools.toImages(ctx, f); f
+            }
+            "docx" -> task("Membuat Word…", msg = { "Word disimpan di Download/PDF Scanner" }) {
+                val tmp = File(ctx.cacheDir, "${f.nameWithoutExtension}.docx")
+                PdfTools.toDocx(ctx, f, tmp)
+                Store.saveToDownloads(ctx, tmp, Store.DOCX_MIME)
+                f
+            }
+            "xlsx" -> task("Membuat Excel…", msg = { "Excel disimpan di Download/PDF Scanner" }) {
+                val tmp = File(ctx.cacheDir, "${f.nameWithoutExtension}.xlsx")
+                PdfTools.toXlsx(ctx, f, tmp)
+                Store.saveToDownloads(ctx, tmp, Store.XLSX_MIME)
+                f
+            }
+        }
+    }
+
+    fun runPlace(f: File, kind: String, text: String, size: Float, page: Int, pos: Int, img: Uri?) {
+        when (kind) {
+            "text" -> task("Menambah teks…") {
+                val o = Store.sibling(f, "teks"); PdfTools.stampText(ctx, f, text, size, page, pos, o); o
+            }
+            "sign" -> task("Menempelkan tanda tangan…") {
+                val bmp = BitmapFactory.decodeFile(File(ctx.filesDir, "signature.png").absolutePath)
+                    ?: error("Tanda tangan belum dibuat")
+                val o = Store.sibling(f, "ttd"); PdfTools.stampImage(ctx, f, bmp, page, pos, 0.28f, o); o
+            }
+            "image" -> task("Menempelkan gambar…") {
+                val bmp = Converters.loadBitmap(ctx, img!!, 1400)
+                val o = Store.sibling(f, "gambar"); PdfTools.stampImage(ctx, f, bmp, page, pos, 0.4f, o); o
+            }
+        }
+    }
+
+    fun startTool(f: File, key: String) {
+        when (key) {
+            "split" -> tool = Tool.Split(f)
+            "protect" -> tool = Tool.Protect(f)
+            "compress" -> tool = Tool.Compress(f)
+            "edit" -> tool = Tool.Edit(f)
+            "wm" -> tool = Tool.Input(f, "wm")
+            else -> { tool = null; runTool(f, key, "") }
         }
     }
 
@@ -179,6 +282,31 @@ fun App(activity: Activity) {
                 say("Format belum didukung. Pilih Word, Excel, atau PowerPoint")
             }
         }
+    }
+
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val key = pendingKey
+            scope.launch {
+                try {
+                    val f = withContext(Dispatchers.IO) {
+                        val name = Store.displayName(ctx, uri) ?: "Dokumen.pdf"
+                        val out = Store.namedFile(ctx, name, "")
+                        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { i.copyTo(it) } }
+                        out
+                    }
+                    refresh()
+                    startTool(f, key)
+                } catch (e: Exception) {
+                    say("Gagal membuka file: ${e.message}")
+                }
+            }
+        }
+    }
+
+    val editImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val f = editFile
+        if (uri != null && f != null) tool = Tool.Place(f, "image", uri)
     }
 
     val ocrPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -238,144 +366,212 @@ fun App(activity: Activity) {
         }
     }
 
-    // ---------------------------------------------------------- Menjalankan alat PDF
+    fun pick(key: String) { pendingKey = key; tool = Tool.Pick(key) }
 
-    fun runTool(f: File, kind: String, arg: String) {
-        val before = f.length()
-        when (kind) {
-            "split" -> task("Mengambil halaman…") {
-                val o = Store.sibling(f, "hal"); PdfTools.extractPages(ctx, f, arg, o); o
-            }
-            "splitAll" -> task("Memisah halaman…") { PdfTools.splitAll(ctx, f) }
-            "lock" -> task("Mengunci PDF…") {
-                val o = Store.sibling(f, "terkunci"); PdfTools.lock(ctx, f, arg, o); o
-            }
-            "unlock" -> task("Membuka kunci…") {
-                val o = Store.sibling(f, "terbuka"); PdfTools.unlock(ctx, f, arg, o); o
-            }
-            "wm" -> task("Menambah watermark…") {
-                val o = Store.sibling(f, "wm"); PdfTools.watermark(ctx, f, arg, o); o
-            }
-            "ocr" -> task("Membaca teks (OCR)…") {
-                val o = Store.sibling(f, "ocr"); PdfTools.rebuild(ctx, f, o, 2.5f, 0.8f, true, false); o
-            }
-            "enhance" -> task("Memperjelas dokumen…") {
-                val o = Store.sibling(f, "jelas"); PdfTools.rebuild(ctx, f, o, 3f, 0.85f, true, true); o
-            }
-            "c1", "c2", "c3" -> task(
-                "Mengompres…",
-                msg = { "Ukuran ${fmtSize(before)} → ${fmtSize(it.length())}" }
-            ) {
-                val (sc, q) = when (kind) {
-                    "c1" -> 2.5f to 0.85f
-                    "c2" -> 2.0f to 0.65f
-                    else -> 1.5f to 0.45f
-                }
-                val o = Store.sibling(f, "kecil"); PdfTools.rebuild(ctx, f, o, sc, q, false, false); o
-            }
-            "images" -> task("Menyimpan gambar…", msg = { "Gambar disimpan di Pictures/PDF Scanner" }) {
-                PdfTools.toImages(ctx, f); f
-            }
-            "docx" -> task("Membuat Word…", msg = { "Word disimpan di Download/PDF Scanner" }) {
-                val tmp = File(ctx.cacheDir, "${f.nameWithoutExtension}.docx")
-                PdfTools.toDocx(ctx, f, tmp)
-                Store.saveToDownloads(ctx, tmp, Store.DOCX_MIME)
-                f
-            }
-        }
+    // ---------------------------------------------------------- Daftar ubin
+
+    val homeTiles = listOf(
+        TileSpec("📷", "Scan Kamera", "Crop & Filter", Color(0xFF3B82F6)) { startScan("doc") },
+        TileSpec("🪪", "Scan KTP/ID", "2 Sisi, 1 halaman", Color(0xFF22C55E)) { startScan("id") },
+        TileSpec("🖼️", "Foto → PDF", "Banyak foto", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
+        TileSpec("📄", "Office → PDF", "Word, Excel, PPT", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) },
+        TileSpec("🔗", "Gabung PDF", "Satukan file", Color(0xFF8B5CF6)) { showMerge = true },
+        TileSpec("🔤", "Salin Teks", "OCR dari foto", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") }
+    )
+
+    val createTiles = listOf(
+        TileSpec("📷", "Scan Kamera", "Deteksi tepi & crop otomatis", Color(0xFF3B82F6)) { startScan("doc") },
+        TileSpec("🪪", "Scan KTP/ID", "Depan-belakang dalam satu halaman", Color(0xFF22C55E)) { startScan("id") },
+        TileSpec("🖼️", "Foto → PDF", "Banyak foto sekaligus", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
+        TileSpec("✨", "Perjelas Foto", "Pertajam & putihkan kertas", Color(0xFFEC4899)) { enhanceNext = true; imagesPicker.launch("image/*") },
+        TileSpec("📄", "Office → PDF", "Word, Excel, PowerPoint", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) }
+    )
+    val convertTiles = listOf(
+        TileSpec("📝", "PDF → Word", "Konversi ke .docx", Color(0xFF2563EB)) { pick("docx") },
+        TileSpec("📊", "PDF → Excel", "Konversi ke .xlsx", Color(0xFF16A34A)) { pick("xlsx") },
+        TileSpec("🖼️", "PDF → Gambar", "Simpan ke Galeri", Color(0xFFF59E0B)) { pick("images") },
+        TileSpec("🔤", "OCR Foto", "Foto menjadi teks", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") },
+        TileSpec("🔎", "PDF Bisa Dicari", "OCR pada hasil scan", Color(0xFF0EA5E9)) { pick("ocr") }
+    )
+    val editTiles = listOf(
+        TileSpec("🔗", "Gabung PDF", "Satukan beberapa file", Color(0xFF8B5CF6)) { showMerge = true },
+        TileSpec("✂️", "Pisah PDF", "Pecah halaman PDF", Color(0xFFEF4444)) { pick("split") },
+        TileSpec("🗜️", "Kompres PDF", "Kurangi ukuran file", Color(0xFF14B8A6)) { pick("compress") },
+        TileSpec("🔒", "Proteksi PDF", "Kata sandi dokumen", Color(0xFFF59E0B)) { pick("protect") },
+        TileSpec("✏️", "Edit PDF", "Teks, tanda tangan, gambar", Color(0xFF3B82F6)) { pick("edit") },
+        TileSpec("💧", "Watermark", "Tulisan transparan", Color(0xFF64748B)) { pick("wm") },
+        TileSpec("✨", "Perjelas PDF", "Upscale dokumen", Color(0xFFEC4899)) { pick("enhance") },
+        TileSpec("📁", "Riwayat & Folder", "Kelola dokumen", Color(0xFF22C55E)) { tab = 1 }
+    )
+
+    val fileRow: @Composable (File) -> Unit = { f ->
+        FileRow(
+            f,
+            folder = Store.folderOf(ctx, f),
+            onOpen = { safe { Store.open(ctx, f) } },
+            onShare = { safe { Store.share(ctx, f) } },
+            onTools = { tool = Tool.Menu(f) },
+            onPrint = { safe { Store.print(ctx, f) } },
+            onSave = { safe { Store.saveToDownloads(ctx, f); say("Disalin ke Download/PDF Scanner") } },
+            onMove = { moving = f },
+            onRename = { renaming = f },
+            onDelete = { deleting = f }
+        )
     }
 
     // ---------------------------------------------------------- Tampilan utama
 
-    Scaffold(snackbarHost = { SnackbarHost(snack) }) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    Column {
-                        Text("PDF Scanner", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Scan, konversi, dan olah PDF. Tanpa batas scan.", style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MiniCard(Modifier.weight(1f), "📷 Scan Kamera", "Crop & filter otomatis") { startScan("doc") }
-                        MiniCard(Modifier.weight(1f), "🪪 Scan KTP/ID", "2 sisi dalam 1 halaman") { startScan("id") }
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MiniCard(Modifier.weight(1f), "🖼️ Foto → PDF", "Banyak foto sekaligus") {
-                            enhanceNext = false; imagesPicker.launch("image/*")
+    val bg = if (dark) listOf(Color(0xFF16285A), Color(0xFF0B0F1E), Color(0xFF0B0F1E))
+    else listOf(Color(0xFFD9E4FF), Color(0xFFF4F6FF), Color(0xFFF4F6FF))
+
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(bg))) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = { SnackbarHost(snack) },
+            bottomBar = { BottomBar(tab, { tab = it }) { startScan("doc") } }
+        ) { pad ->
+            Box(Modifier.padding(pad).fillMaxSize()) {
+                when (tab) {
+                    0 -> LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        item {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PdfBadge()
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("PDF Scanner", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Scan, konversi, dan olah PDF dengan mudah",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                TextButton(onClick = { tab = 3 }) { Text("⚙️", fontSize = 22.sp) }
+                            }
                         }
-                        MiniCard(Modifier.weight(1f), "✨ Perjelas Foto", "Pertajam + putihkan kertas") {
-                            enhanceNext = true; imagesPicker.launch("image/*")
+                        item { HeroCard { startScan("doc") } }
+                        item { TileGrid(homeTiles, 3) }
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { SectionTitle("File Terbaru") }
+                                TextButton(onClick = { tab = 1 }) { Text("Lihat Semua ›") }
+                            }
+                        }
+                        if (all.isEmpty()) item { Text("Belum ada file. Mulai dengan Scan Sekarang.") }
+                        items(all.take(3), key = { it.absolutePath }) { f -> fileRow(f) }
+                    }
+
+                    1 -> LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item { Text("Daftar File", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                        item {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                label = { Text("🔍 Cari nama file") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item { FolderChip("Semua", filter == null) { filter = null } }
+                                item { FolderChip("Utama", filter == "") { filter = "" } }
+                                items(folders) { name -> FolderChip("📁 $name", filter == name) { filter = name } }
+                                item { OutlinedButton(onClick = { newFolder = true }) { Text("+ Folder") } }
+                            }
+                        }
+                        if (visible.isEmpty()) item { Text("Tidak ada PDF di sini.") }
+                        items(visible, key = { it.absolutePath }) { f -> fileRow(f) }
+                    }
+
+                    2 -> LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item { Text("Tools", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                        item { SectionTitle("Buat PDF") }
+                        item { TileGrid(createTiles, 2) }
+                        item { SectionTitle("Konversi") }
+                        item { TileGrid(convertTiles, 2) }
+                        item { SectionTitle("Olah PDF") }
+                        item { TileGrid(editTiles, 2) }
+                    }
+
+                    else -> {
+                        val paper = remember(prefTick) { Prefs.paper(ctx) }
+                        val quality = remember(prefTick) { Prefs.quality(ctx) }
+                        val tree = remember(treeVersion) { Backup.treeUri(ctx) }
+                        val server = remember(prefTick) { Remote.url(ctx) }
+                        LazyColumn(
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            item { Text("Pengaturan", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+                            item {
+                                SettingGroup("Tampilan") {
+                                    SettingRow("Tema", listOf("Ikuti sistem", "Gelap", "Terang")[themeMode]) { choice = "theme" }
+                                }
+                            }
+                            item {
+                                SettingGroup("Pengaturan PDF") {
+                                    SettingRow("Ukuran kertas", listOf("A4", "Letter")[paper]) { choice = "paper" }
+                                    SettingRow("Kualitas foto", listOf("Tinggi", "Sedang", "Rendah")[quality]) { choice = "quality" }
+                                }
+                            }
+                            item {
+                                SettingGroup("Cadangan (Google Drive, dll.)") {
+                                    SettingRow("Folder cadangan", if (tree != null) "Aktif" else "Belum dipilih") {
+                                        treePicker.launch(null)
+                                    }
+                                    if (tree != null) {
+                                        SettingRow("Cadangkan sekarang", "") {
+                                            task("Mencadangkan…", msg = { "Cadangan selesai" }) {
+                                                val n = Backup.run(ctx)
+                                                if (n < 0) error("Folder cadangan belum dipilih")
+                                                all.firstOrNull() ?: File(ctx.filesDir, "x")
+                                            }
+                                        }
+                                        SettingRow("Matikan cadangan", "") { Backup.setTree(ctx, null); treeVersion++ }
+                                    }
+                                }
+                            }
+                            item {
+                                SettingGroup("Fitur tambahan") {
+                                    SettingRow("Server konversi (.doc/.xls/.ppt)", if (server.isBlank()) "Tidak diatur" else "Aktif") {
+                                        serverDialog = true
+                                    }
+                                    SettingRow("Tanda tangan", "Gambar / ubah") { showSigPad = true }
+                                }
+                            }
+                            item {
+                                SettingGroup("Tentang") {
+                                    SettingRow("PDF Scanner", "v2.1") { }
+                                }
+                            }
                         }
                     }
                 }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MiniCard(Modifier.weight(1f), "📄 Office → PDF", "Word, Excel, PowerPoint") { docPicker.launch(arrayOf("*/*")) }
-                        MiniCard(Modifier.weight(1f), "🔗 Gabung PDF", "Satukan beberapa PDF") { showMerge = true }
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MiniCard(Modifier.weight(1f), "🔤 Salin Teks (OCR)", "Dari foto/tangkapan layar") { ocrPicker.launch("image/*") }
-                        MiniCard(Modifier.weight(1f), "⚙️ Pengaturan", "Cadangan & server konversi") { showSettings = true }
-                    }
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Riwayat PDF (${visible.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            label = { Text("Cari nama file") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { FolderChip("Semua", filter == null) { filter = null } }
-                            item { FolderChip("Utama", filter == "") { filter = "" } }
-                            items(folders) { name -> FolderChip("📁 $name", filter == name) { filter = name } }
-                            item { OutlinedButton(onClick = { newFolder = true }) { Text("+ Folder") } }
+                busy?.let { label ->
+                    Box(
+                        Modifier.fillMaxSize().background(Color(0xAA000000)).clickable(enabled = true) {},
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Text(label, color = Color.White, modifier = Modifier.padding(top = 12.dp))
                         }
-                    }
-                }
-                if (visible.isEmpty()) item { Text("Tidak ada PDF di sini.") }
-                items(visible, key = { it.absolutePath }) { f ->
-                    FileRow(
-                        f,
-                        folder = Store.folderOf(ctx, f),
-                        onOpen = { safe { Store.open(ctx, f) } },
-                        onShare = { safe { Store.share(ctx, f) } },
-                        onTools = { tool = Tool.Menu(f) },
-                        onPrint = { safe { Store.print(ctx, f) } },
-                        onSave = { safe { Store.saveToDownloads(ctx, f); say("Disalin ke Download/PDF Scanner") } },
-                        onMove = { moving = f },
-                        onRename = { renaming = f },
-                        onDelete = { deleting = f }
-                    )
-                }
-            }
-            busy?.let { label ->
-                Box(
-                    Modifier.fillMaxSize().background(Color(0xAA000000)).clickable(enabled = true) {},
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator()
-                        Text(label, color = Color.White, modifier = Modifier.padding(top = 12.dp))
                     }
                 }
             }
         }
     }
 
-    // ---------------------------------------------------------- Dialog
+    // ---------------------------------------------------------- Dialog umum
 
     ocrText?.let { text ->
         AlertDialog(
@@ -473,45 +669,38 @@ fun App(activity: Activity) {
         )
     }
 
-    if (showSettings) {
-        var server by remember { mutableStateOf(Remote.url(ctx)) }
-        val tree = remember(treeVersion) { Backup.treeUri(ctx) }
-        AlertDialog(
-            onDismissRequest = { showSettings = false },
-            title = { Text("Pengaturan") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Cadangan otomatis", fontWeight = FontWeight.Bold)
-                    Text(
-                        if (tree != null) "Folder cadangan sudah dipilih. PDF baru disalin otomatis."
-                        else "Pilih folder di Google Drive (atau penyimpanan lain). PDF baru akan disalin otomatis ke sana.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedButton(onClick = { treePicker.launch(null) }) { Text("Pilih folder cadangan") }
-                    if (tree != null) {
-                        OutlinedButton(onClick = {
-                            showSettings = false
-                            task("Mencadangkan…", msg = { "Cadangan selesai" }) {
-                                val n = Backup.run(ctx)
-                                if (n < 0) error("Folder cadangan belum dipilih")
-                                all.firstOrNull() ?: File(ctx.filesDir, "x")
-                            }
-                        }) { Text("Cadangkan sekarang") }
-                        TextButton(onClick = { Backup.setTree(ctx, null); treeVersion++; showSettings = false }) { Text("Matikan cadangan") }
-                    }
-                    Text("Server konversi (opsional)", fontWeight = FontWeight.Bold)
-                    Text(
-                        "Untuk .doc, .xls, .ppt dan hasil Word yang persis. Isi alamat server Gotenberg milik Anda, mis. https://server-anda.com",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    OutlinedTextField(value = server, onValueChange = { server = it }, singleLine = true, label = { Text("Alamat server") })
-                    Text("Tanda tangan", fontWeight = FontWeight.Bold)
-                    OutlinedButton(onClick = { showSettings = false; showSigPad = true }) { Text("Gambar / ubah tanda tangan") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { Remote.setUrl(ctx, server); showSettings = false }) { Text("Simpan") } },
-            dismissButton = { TextButton(onClick = { showSettings = false }) { Text("Tutup") } }
-        )
+    // ---------------------------------------------------------- Dialog pengaturan
+
+    when (choice) {
+        "theme" -> ChoiceDialog("Tema", listOf("Ikuti sistem", "Gelap", "Terang"), themeMode, { choice = "" }) {
+            onTheme(it); choice = ""
+        }
+        "paper" -> ChoiceDialog("Ukuran kertas", listOf("A4", "Letter"), Prefs.paper(ctx), { choice = "" }) {
+            Prefs.setPaper(ctx, it); Prefs.reload(ctx); prefTick++; choice = ""
+        }
+        "quality" -> ChoiceDialog(
+            "Kualitas foto di PDF",
+            listOf("Tinggi (file lebih besar)", "Sedang", "Rendah (file kecil)"),
+            Prefs.quality(ctx),
+            { choice = "" }
+        ) {
+            Prefs.setQuality(ctx, it); Prefs.reload(ctx); prefTick++; choice = ""
+        }
+    }
+
+    if (serverDialog) {
+        InputDialog(
+            "Server konversi",
+            "https://server-anda.com (kosongkan untuk mematikan)",
+            Remote.url(ctx),
+            false,
+            "Simpan",
+            { serverDialog = false }
+        ) { v ->
+            Remote.setUrl(ctx, v)
+            prefTick++
+            serverDialog = false
+        }
     }
 
     if (showSigPad) {
@@ -527,30 +716,53 @@ fun App(activity: Activity) {
         }
     }
 
+    // ---------------------------------------------------------- Dialog alat PDF
+
     tool?.let { t ->
         when (t) {
+            is Tool.Pick -> {
+                AlertDialog(
+                    onDismissRequest = { tool = null },
+                    title = { Text("Pilih PDF") },
+                    text = {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            TextButton(
+                                onClick = { pdfPicker.launch(arrayOf("application/pdf")) },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("📂 Dari penyimpanan…", modifier = Modifier.fillMaxWidth()) }
+                            if (all.isEmpty()) Text("Belum ada PDF di aplikasi.")
+                            all.forEach { f ->
+                                TextButton(onClick = { startTool(f, t.key) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(f.name, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { tool = null }) { Text("Batal") } }
+                )
+            }
             is Tool.Menu -> {
                 val f = t.f
-                val items: List<Pair<String, () -> Unit>> = listOf(
-                    "✂️ Ambil / pisah halaman" to { tool = Tool.Input(f, "split") },
-                    "📑 Pisah semua halaman" to { tool = null; runTool(f, "splitAll", "") },
-                    "🔒 Kunci dengan kata sandi" to { tool = Tool.Input(f, "lock") },
-                    "🔓 Buka kunci" to { tool = Tool.Input(f, "unlock") },
-                    "🗜️ Kompres" to { tool = Tool.Compress(f) },
-                    "🔎 Jadikan bisa dicari (OCR)" to { tool = null; runTool(f, "ocr", "") },
-                    "✨ Perjelas / upscale dokumen" to { tool = null; runTool(f, "enhance", "") },
-                    "💧 Watermark teks" to { tool = Tool.Input(f, "wm") },
-                    "✍️ Tanda tangan" to { tool = Tool.Sign(f) },
-                    "🖼️ PDF → Gambar (JPG)" to { tool = null; runTool(f, "images", "") },
-                    "📝 PDF → Word (.docx)" to { tool = null; runTool(f, "docx", "") }
+                val items: List<Pair<String, String>> = listOf(
+                    "✂️ Pisah PDF" to "split",
+                    "🔒 Proteksi (kata sandi)" to "protect",
+                    "🗜️ Kompres" to "compress",
+                    "🔎 Jadikan bisa dicari (OCR)" to "ocr",
+                    "✨ Perjelas / upscale" to "enhance",
+                    "💧 Watermark" to "wm",
+                    "✏️ Edit PDF (teks, TTD, gambar)" to "edit",
+                    "🖼️ PDF → Gambar (JPG)" to "images",
+                    "📝 PDF → Word (.docx)" to "docx",
+                    "📊 PDF → Excel (.xlsx)" to "xlsx"
                 )
                 AlertDialog(
                     onDismissRequest = { tool = null },
                     title = { Text(f.name, maxLines = 2) },
                     text = {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            items.forEach { (label, action) ->
-                                TextButton(onClick = action, modifier = Modifier.fillMaxWidth()) {
+                            items.forEach { (label, key) ->
+                                TextButton(onClick = { startTool(f, key) }, modifier = Modifier.fillMaxWidth()) {
                                     Text(label, modifier = Modifier.fillMaxWidth())
                                 }
                             }
@@ -558,6 +770,44 @@ fun App(activity: Activity) {
                     },
                     confirmButton = {},
                     dismissButton = { TextButton(onClick = { tool = null }) { Text("Tutup") } }
+                )
+            }
+            is Tool.Split -> {
+                val f = t.f
+                AlertDialog(
+                    onDismissRequest = { tool = null },
+                    title = { Text("Pisah PDF") },
+                    text = {
+                        Column {
+                            TextButton(onClick = { tool = Tool.Input(f, "split") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Ambil halaman tertentu (mis. 1-3,5)", modifier = Modifier.fillMaxWidth())
+                            }
+                            TextButton(onClick = { tool = null; runTool(f, "splitAll", "") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Pisah semua halaman jadi file sendiri", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { tool = null }) { Text("Batal") } }
+                )
+            }
+            is Tool.Protect -> {
+                val f = t.f
+                AlertDialog(
+                    onDismissRequest = { tool = null },
+                    title = { Text("Proteksi PDF") },
+                    text = {
+                        Column {
+                            TextButton(onClick = { tool = Tool.Input(f, "lock") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("🔒 Kunci dengan kata sandi", modifier = Modifier.fillMaxWidth())
+                            }
+                            TextButton(onClick = { tool = Tool.Input(f, "unlock") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("🔓 Buka kunci", modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { tool = null }) { Text("Batal") } }
                 )
             }
             is Tool.Input -> {
@@ -580,7 +830,10 @@ fun App(activity: Activity) {
                     title = { Text("Kompres PDF") },
                     text = {
                         Column {
-                            Text("Halaman diubah menjadi gambar terkompres, jadi teks tidak bisa dipilih lagi (jalankan OCR sesudahnya bila perlu).", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "Halaman diubah menjadi gambar terkompres, jadi teks tidak bisa dipilih lagi (jalankan OCR sesudahnya bila perlu).",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             TextButton(onClick = { tool = null; runTool(f, "c1", "") }, modifier = Modifier.fillMaxWidth()) { Text("Ringan (kualitas tinggi)") }
                             TextButton(onClick = { tool = null; runTool(f, "c2", "") }, modifier = Modifier.fillMaxWidth()) { Text("Sedang") }
                             TextButton(onClick = { tool = null; runTool(f, "c3", "") }, modifier = Modifier.fillMaxWidth()) { Text("Maksimal (file paling kecil)") }
@@ -590,50 +843,92 @@ fun App(activity: Activity) {
                     dismissButton = { TextButton(onClick = { tool = null }) { Text("Batal") } }
                 )
             }
-            is Tool.Sign -> {
+            is Tool.Edit -> {
+                val f = t.f
+                AlertDialog(
+                    onDismissRequest = { tool = null },
+                    title = { Text("Edit PDF") },
+                    text = {
+                        Column {
+                            TextButton(onClick = { tool = Tool.Place(f, "text") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("🔤 Tambah teks", modifier = Modifier.fillMaxWidth())
+                            }
+                            TextButton(onClick = { tool = Tool.Place(f, "sign") }, modifier = Modifier.fillMaxWidth()) {
+                                Text("✍️ Tanda tangan", modifier = Modifier.fillMaxWidth())
+                            }
+                            TextButton(
+                                onClick = { editFile = f; tool = null; editImagePicker.launch("image/*") },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("🖼️ Tambah gambar / logo", modifier = Modifier.fillMaxWidth()) }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = { TextButton(onClick = { tool = null }) { Text("Batal") } }
+                )
+            }
+            is Tool.Place -> {
                 val f = t.f
                 var pageText by remember { mutableStateOf("1") }
-                var pos by remember { mutableStateOf(2) }
+                var pos by remember { mutableStateOf(if (t.kind == "text") 4 else 8) }
+                var text by remember { mutableStateOf("") }
+                var sizeIdx by remember { mutableStateOf(1) }
                 val hasSig = remember(sigVersion) { File(ctx.filesDir, "signature.png").exists() }
                 AlertDialog(
                     onDismissRequest = { tool = null },
-                    title = { Text("Tanda tangan") },
+                    title = {
+                        Text(
+                            when (t.kind) {
+                                "text" -> "Tambah teks"
+                                "sign" -> "Tanda tangan"
+                                else -> "Tambah gambar"
+                            }
+                        )
+                    },
                     text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                if (hasSig) "Tanda tangan sudah ada." else "Buat tanda tangan terlebih dahulu.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            OutlinedButton(onClick = { showSigPad = true }) { Text(if (hasSig) "Ubah tanda tangan" else "Gambar tanda tangan") }
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (t.kind == "text") {
+                                OutlinedTextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    label = { Text("Teks (huruf Latin)") },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    listOf("Kecil", "Sedang", "Besar").forEachIndexed { i, s ->
+                                        RadioButton(selected = sizeIdx == i, onClick = { sizeIdx = i })
+                                        Text(s, modifier = Modifier.padding(end = 8.dp))
+                                    }
+                                }
+                            }
+                            if (t.kind == "sign") {
+                                Text(
+                                    if (hasSig) "Tanda tangan sudah ada." else "Buat tanda tangan terlebih dahulu.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                OutlinedButton(onClick = { showSigPad = true }) {
+                                    Text(if (hasSig) "Ubah tanda tangan" else "Gambar tanda tangan")
+                                }
+                            }
                             OutlinedTextField(
                                 value = pageText,
                                 onValueChange = { pageText = it.filter { ch -> ch.isDigit() } },
                                 label = { Text("Halaman") },
                                 singleLine = true
                             )
-                            Text("Posisi", style = MaterialTheme.typography.bodySmall)
-                            listOf("Kiri bawah", "Tengah bawah", "Kanan bawah", "Tengah halaman").forEachIndexed { i, s ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable { pos = i },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(selected = pos == i, onClick = { pos = i })
-                                    Text(s)
-                                }
-                            }
+                            Text("Posisi di halaman", style = MaterialTheme.typography.bodySmall)
+                            PositionGrid(pos) { pos = it }
                         }
                     },
                     confirmButton = {
                         TextButton(
-                            enabled = hasSig,
+                            enabled = when (t.kind) {
+                                "text" -> text.isNotBlank()
+                                "sign" -> hasSig
+                                else -> true
+                            },
                             onClick = {
                                 tool = null
-                                val pg = pageText.toIntOrNull() ?: 1
-                                task("Menempelkan tanda tangan…") {
-                                    val o = Store.sibling(f, "ttd")
-                                    PdfTools.sign(ctx, f, File(ctx.filesDir, "signature.png"), pg, pos, o)
-                                    o
-                                }
+                                runPlace(f, t.kind, text, listOf(12f, 18f, 28f)[sizeIdx], pageText.toIntOrNull() ?: 1, pos, t.img)
                             }
                         ) { Text("Terapkan") }
                     },
@@ -644,92 +939,7 @@ fun App(activity: Activity) {
     }
 }
 
-// ---------------------------------------------------------------- Komponen
-
-@Composable
-fun MiniCard(modifier: Modifier, title: String, sub: String, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp).heightIn(min = 56.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Text(sub, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-fun FolderChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    if (selected) Button(onClick = onClick) { Text(label) }
-    else OutlinedButton(onClick = onClick) { Text(label) }
-}
-
-@Composable
-fun InputDialog(
-    title: String,
-    label: String,
-    initial: String,
-    password: Boolean,
-    confirm: String,
-    onDismiss: () -> Unit,
-    onOk: (String) -> Unit
-) {
-    var v by remember { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = v,
-                onValueChange = { v = it },
-                label = { Text(label) },
-                singleLine = true,
-                visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None
-            )
-        },
-        confirmButton = { TextButton(onClick = { onOk(v) }) { Text(confirm) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } }
-    )
-}
-
-@Composable
-fun FileRow(
-    f: File,
-    folder: String,
-    onOpen: () -> Unit,
-    onShare: () -> Unit,
-    onTools: () -> Unit,
-    onPrint: () -> Unit,
-    onSave: () -> Unit,
-    onMove: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit
-) {
-    var menu by remember { mutableStateOf(false) }
-    val date = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(f.lastModified()))
-    val where = if (folder.isEmpty()) "" else " • 📁 $folder"
-    Card(Modifier.fillMaxWidth().clickable { onOpen() }) {
-        Row(
-            Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(f.name, maxLines = 2, fontWeight = FontWeight.Medium)
-                Text("$date • ${fmtSize(f.length())}$where", style = MaterialTheme.typography.bodySmall)
-            }
-            TextButton(onClick = onTools) { Text("Alat") }
-            Box {
-                TextButton(onClick = { menu = true }) { Text("⋮") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Bagikan") }, onClick = { menu = false; onShare() })
-                    DropdownMenuItem(text = { Text("Cetak") }, onClick = { menu = false; onPrint() })
-                    DropdownMenuItem(text = { Text("Simpan ke Download") }, onClick = { menu = false; onSave() })
-                    DropdownMenuItem(text = { Text("Pindahkan ke folder") }, onClick = { menu = false; onMove() })
-                    DropdownMenuItem(text = { Text("Ganti nama") }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Hapus") }, onClick = { menu = false; onDelete() })
-                }
-            }
-        }
-    }
-}
+// ---------------------------------------------------------------- Tanda tangan
 
 @Composable
 fun SignatureDialog(onDismiss: () -> Unit, onSaved: (Bitmap) -> Unit) {
@@ -746,6 +956,7 @@ fun SignatureDialog(onDismiss: () -> Unit, onSaved: (Bitmap) -> Unit) {
                     Modifier
                         .fillMaxWidth()
                         .height(200.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
                         .onSizeChanged { size = it }
                         .pointerInput(Unit) {

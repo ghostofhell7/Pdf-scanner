@@ -10,7 +10,7 @@ val keyB64 = rootProject.file("debug.keystore.b64")
 val fixedKey = File(rootProject.projectDir, "app/build/fixed-debug.keystore")
 if (keyB64.exists()) {
     fixedKey.parentFile.mkdirs()
- fixedKey.writeBytes(Base64.getMimeDecoder().decode(keyB64.readText().trim()))   
+    fixedKey.writeBytes(Base64.getMimeDecoder().decode(keyB64.readText().trim()))
 }
 
 android {

@@ -29,6 +29,7 @@ fun fmtSize(bytes: Long): String {
 }
 
 object Store {
+    const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
     /** Folder utama ("" ) atau subfolder kategori. */

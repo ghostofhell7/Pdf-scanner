@@ -165,25 +165,63 @@ object PdfTools {
         }
     }
 
-    /** pos: 0 kiri bawah, 1 tengah bawah, 2 kanan bawah, 3 tengah halaman. */
-    fun sign(c: Context, src: File, sig: File, pageNo: Int, pos: Int, out: File) {
+    /** pos 0..8: baris atas/tengah/bawah x kolom kiri/tengah/kanan. Mengembalikan (x, y bawah-kiri). */
+    private fun place(box: PDRectangle, w: Float, h: Float, pos: Int): Pair<Float, Float> {
+        val m = 36f
+        val col = pos % 3
+        val row = pos / 3
+        val x = when (col) {
+            0 -> box.lowerLeftX + m
+            1 -> box.lowerLeftX + (box.width - w) / 2
+            else -> box.upperRightX - m - w
+        }
+        val y = when (row) {
+            0 -> box.upperRightY - m - h
+            1 -> box.lowerLeftY + (box.height - h) / 2
+            else -> box.lowerLeftY + m
+        }
+        return Pair(x, y)
+    }
+
+    fun stampText(c: Context, src: File, text: String, size: Float, pageNo: Int, pos: Int, out: File) {
         init(c)
-        val bmp = BitmapFactory.decodeFile(sig.absolutePath) ?: error("Tanda tangan belum dibuat")
+        val lines = text.lines().map { latin(it).trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) error("Teks kosong (gunakan huruf Latin)")
+        val font = PDType1Font.HELVETICA
         PDDocument.load(src).use { d ->
-            val idx = (pageNo - 1).coerceIn(0, d.numberOfPages - 1)
-            val page = d.getPage(idx)
+            val page = d.getPage((pageNo - 1).coerceIn(0, d.numberOfPages - 1))
+            val box = page.mediaBox
+            val w = lines.maxOf { font.getStringWidth(it) / 1000f * size }
+            val h = lines.size * size * 1.2f
+            val (x, y) = place(box, w, h, pos)
+            val cs = PDPageContentStream(d, page, PDPageContentStream.AppendMode.APPEND, true, true)
+            try {
+                cs.beginText()
+                cs.setFont(font, size)
+                cs.setNonStrokingColor(0, 0, 0)
+                cs.newLineAtOffset(x, y + h - size)
+                lines.forEachIndexed { i, l ->
+                    if (i > 0) cs.newLineAtOffset(0f, -size * 1.2f)
+                    cs.showText(l)
+                }
+                cs.endText()
+            } finally {
+                cs.close()
+            }
+            d.save(out)
+        }
+    }
+
+    /** Tempel gambar (tanda tangan, logo, foto) pada halaman. widthFrac = lebar gambar / lebar halaman. */
+    fun stampImage(c: Context, src: File, bmp: Bitmap, pageNo: Int, pos: Int, widthFrac: Float, out: File) {
+        init(c)
+        PDDocument.load(src).use { d ->
+            val page = d.getPage((pageNo - 1).coerceIn(0, d.numberOfPages - 1))
             val box = page.mediaBox
             val img = LosslessFactory.createFromImage(d, bmp)
-            val w = box.width * 0.28f
+            val w = box.width * widthFrac
             val h = w * bmp.height / bmp.width
-            val m = 36f
-            val x = when (pos) {
-                0 -> box.lowerLeftX + m
-                1 -> box.lowerLeftX + (box.width - w) / 2
-                2 -> box.upperRightX - m - w
-                else -> box.lowerLeftX + (box.width - w) / 2
-            }
-            val y = if (pos == 3) box.lowerLeftY + (box.height - h) / 2 else box.lowerLeftY + m
+            val (x, y) = place(box, w, h, pos)
             val cs = PDPageContentStream(d, page, PDPageContentStream.AppendMode.APPEND, true, true)
             try {
                 cs.drawImage(img, x, y, w, h)
@@ -335,6 +373,90 @@ object PdfTools {
             put("word/document.xml", xml.toString())
         }
     }
+    // ---------------------------------------------------------- PDF -> Excel
+
+    private fun colName(i: Int): String {
+        var n = i
+        var s = ""
+        while (true) {
+            s = ('A' + n % 26) + s
+            n = n / 26 - 1
+            if (n < 0) break
+        }
+        return s
+    }
+
+    /** Setiap baris teks dipecah ke kolom pada spasi ganda/tab. Cocok untuk PDF berisi tabel. */
+    fun toXlsx(c: Context, src: File, out: File) {
+        init(c)
+        val texts = mutableListOf<String>()
+        PDDocument.load(src).use { d ->
+            val st = PDFTextStripper()
+            st.setSortByPosition(true)
+            for (i in 1..d.numberOfPages) {
+                st.setStartPage(i)
+                st.setEndPage(i)
+                texts.add(st.getText(d))
+            }
+        }
+        if (texts.any { it.isBlank() }) {
+            val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            try {
+                renderPages(src, 2.5f) { i, bmp, _, _ ->
+                    if (texts[i].isBlank()) {
+                        texts[i] = Tasks.await(rec.process(InputImage.fromBitmap(bmp, 0))).text
+                    }
+                }
+            } finally {
+                rec.close()
+            }
+        }
+        val num = Regex("-?(0|[1-9]\\d{0,14})(\\.\\d+)?")
+        val sb = StringBuilder()
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+        sb.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>")
+        var r = 0
+        for (t in texts) {
+            for (line in t.lines()) {
+                if (line.isBlank()) continue
+                r++
+                sb.append("<row r=\"$r\">")
+                line.trim().split(Regex("\\s{2,}|\\t+")).forEachIndexed { ci, v ->
+                    val ref = colName(ci) + r
+                    if (num.matches(v)) {
+                        sb.append("<c r=\"$ref\"><v>$v</v></c>")
+                    } else {
+                        sb.append("<c r=\"$ref\" t=\"inlineStr\"><is><t xml:space=\"preserve\">").append(esc(v)).append("</t></is></c>")
+                    }
+                }
+                sb.append("</row>")
+            }
+        }
+        sb.append("</sheetData></worksheet>")
+        val types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">" +
+            "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>" +
+            "<Default Extension=\"xml\" ContentType=\"application/xml\"/>" +
+            "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>" +
+            "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+        val rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+        val wb = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+            "<sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+        val wbRels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>"
+        ZipOutputStream(out.outputStream()).use { z ->
+            fun put(name: String, data: String) {
+                z.putNextEntry(ZipEntry(name))
+                z.write(data.toByteArray(Charsets.UTF_8))
+                z.closeEntry()
+            }
+            put("[Content_Types].xml", types)
+            put("_rels/.rels", rels)
+            put("xl/workbook.xml", wb)
+            put("xl/_rels/workbook.xml.rels", wbRels)
+            put("xl/worksheets/sheet1.xml", sb.toString())
+        }
+    }
 }
 
 // ================================================================ Perjelas dokumen
@@ -483,7 +605,7 @@ object Extra {
     /** Dua sisi kartu (depan, belakang) di satu halaman A4. */
     fun idCardToPdf(c: Context, uris: List<Uri>, out: File) {
         val doc = PdfDocument()
-        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(Paper.w, Paper.h, 1).create())
         val canvas = page.canvas
         val border = Paint().apply { style = Paint.Style.STROKE; color = Color.LTGRAY; strokeWidth = 0.8f }
         val cardW = 340f
@@ -495,7 +617,7 @@ object Extra {
                 bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             }
             val h = cardW * bmp.height / bmp.width
-            val x = (595f - cardW) / 2
+            val x = (Paper.w - cardW) / 2
             val r = RectF(x, y, x + cardW, y + h)
             canvas.drawBitmap(bmp, null, r, Paint(Paint.FILTER_BITMAP_FLAG))
             canvas.drawRect(r, border)
@@ -579,5 +701,29 @@ object Extra {
             "pptx" -> pptxToPdf(c, uri, out)
             else -> error("Format .$ext butuh server konversi (Pengaturan). Atau simpan ulang sebagai .docx/.xlsx/.pptx")
         }
+    }
+}
+
+
+// ================================================================ Pengaturan
+
+object Paper {
+    var w = 595
+    var h = 842
+    var maxPx = 2200
+}
+
+object Prefs {
+    private fun p(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    fun theme(c: Context) = p(c).getInt("theme", 0)
+    fun setTheme(c: Context, v: Int) = p(c).edit().putInt("theme", v).apply()
+    fun paper(c: Context) = p(c).getInt("paper", 0)
+    fun setPaper(c: Context, v: Int) = p(c).edit().putInt("paper", v).apply()
+    fun quality(c: Context) = p(c).getInt("quality", 0)
+    fun setQuality(c: Context, v: Int) = p(c).edit().putInt("quality", v).apply()
+
+    fun reload(c: Context) {
+        if (paper(c) == 1) { Paper.w = 612; Paper.h = 792 } else { Paper.w = 595; Paper.h = 842 }
+        Paper.maxPx = when (quality(c)) { 1 -> 1600; 2 -> 1100; else -> 2200 }
     }
 }

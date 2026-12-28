@@ -715,8 +715,8 @@ object Paper {
 
 object Prefs {
     private fun p(c: Context) = c.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    fun theme(c: Context) = p(c).getInt("theme", 2)
-    fun setTheme(c: Context, v: Int) = p(c).edit().putInt("theme", v).apply()
+    fun theme6(c: Context) = p(c).getInt("theme6", 0)
+    fun setTheme6(c: Context, v: Int) = p(c).edit().putInt("theme6", v).apply()
     fun paper(c: Context) = p(c).getInt("paper", 0)
     fun setPaper(c: Context, v: Int) = p(c).edit().putInt("paper", v).apply()
     fun quality(c: Context) = p(c).getInt("quality", 0)

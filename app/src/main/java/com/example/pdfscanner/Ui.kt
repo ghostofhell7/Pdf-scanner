@@ -1,8 +1,8 @@
 package com.example.pdfscanner
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,21 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,47 +31,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// ---------------------------------------------------------------- Warna tema
-
-val DarkScheme = darkColorScheme(
-    primary = Color(0xFF5B94FF),
-    onPrimary = Color.White,
-    secondary = Color(0xFF8FB4FF),
-    background = Color(0xFF0B0F1E),
-    onBackground = Color(0xFFEAEFFF),
-    surface = Color(0xFF131A33),
-    onSurface = Color(0xFFEAEFFF),
-    surfaceVariant = Color(0xFF1A2342),
-    onSurfaceVariant = Color(0xFFA9B4D6)
-)
-
-val LightScheme = lightColorScheme(
-    primary = Color(0xFF1456F0),
-    onPrimary = Color.White,
-    secondary = Color(0xFF5B6B8A),
-    background = Color(0xFFF3F7FF),
-    onBackground = Color(0xFF0B1B3F),
-    surface = Color.White,
-    onSurface = Color(0xFF0B1B3F),
-    surfaceVariant = Color.White,
-    onSurfaceVariant = Color(0xFF5B6B8A)
-)
-
-class BgPreset(val name: String, val dark: List<Color>, val light: List<Color>)
-
-val BG_PRESETS = listOf(
-    BgPreset("Biru langit", listOf(Color(0xFF16285A), Color(0xFF0B0F1E), Color(0xFF0B0F1E)), listOf(Color(0xFFDCE8FF), Color(0xFFF3F7FF), Color(0xFFF7F9FF))),
-    BgPreset("Ungu", listOf(Color(0xFF2E1A5E), Color(0xFF0F0B1E), Color(0xFF0F0B1E)), listOf(Color(0xFFE6DDFF), Color(0xFFF7F4FF), Color(0xFFF7F4FF))),
-    BgPreset("Hijau", listOf(Color(0xFF0F3D2E), Color(0xFF07130E), Color(0xFF07130E)), listOf(Color(0xFFD7F5E6), Color(0xFFF3FBF7), Color(0xFFF3FBF7))),
-    BgPreset("Merah marun", listOf(Color(0xFF4A1426), Color(0xFF14070C), Color(0xFF14070C)), listOf(Color(0xFFFFDDE5), Color(0xFFFFF4F6), Color(0xFFFFF4F6))),
-    BgPreset("Polos", listOf(Color(0xFF0B0F1E), Color(0xFF0B0F1E), Color(0xFF0B0F1E)), listOf(Color(0xFFF4F6FF), Color(0xFFF4F6FF), Color(0xFFF4F6FF)))
-)
-
-private val Dark: Boolean @Composable get() = MaterialTheme.colorScheme.background.red < 0.3f
+/** Ikon duotone yang otomatis mengikuti tema aktif. */
+@Composable
+fun ThemedIcon(def: IconDef, size: androidx.compose.ui.unit.Dp = 28.dp, modifier: Modifier = Modifier) {
+    val t = LocalAppTheme.current
+    DuoIcon(def, ink = t.ink, accent = t.accent(def.accent), modifier = modifier, size = size)
+}
 
 // ---------------------------------------------------------------- Ubin
 
-class TileSpec(val icon: Int, val title: String, val sub: String, val color: Color, val onClick: () -> Unit)
+class TileSpec(val icon: IconDef, val title: String, val sub: String, val onClick: () -> Unit)
 
 @Composable
 fun TileGrid(specs: List<TileSpec>, columns: Int) {
@@ -101,17 +63,11 @@ fun HomeTile(modifier: Modifier, s: TileSpec) {
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
-            Box(Modifier.fillMaxWidth().height(66.dp), contentAlignment = Alignment.Center) {
-                Image(painterResource(s.icon), contentDescription = null, modifier = Modifier.size(64.dp))
+            Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+                ThemedIcon(s.icon, 54.dp)
             }
             Spacer(Modifier.height(6.dp))
-            Text(
-                s.title,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text(s.title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     s.sub,
@@ -121,7 +77,7 @@ fun HomeTile(modifier: Modifier, s: TileSpec) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Box(
-                    Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                    Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) { Text("›", color = MaterialTheme.colorScheme.primary, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
@@ -149,16 +105,14 @@ fun SectionTitle(text: String, action: String? = null, onAction: () -> Unit = {}
 
 @Composable
 fun HeroCard(onClick: () -> Unit) {
-    val dark = Dark
+    val t = LocalAppTheme.current
     val shape = RoundedCornerShape(28.dp)
-    val colors = if (dark) listOf(Color(0xFF1B2A5C), Color(0xFF223A8A), Color(0xFF2F6BFF))
-    else listOf(Color(0xFFFAFCFF), Color(0xFFD9E7FF), Color(0xFF6C9BFF))
     Box(
         Modifier
             .fillMaxWidth()
-            .shadow(10.dp, shape, ambientColor = Color(0xFF3B6CFF), spotColor = Color(0xFF3B6CFF))
+            .shadow(10.dp, shape, ambientColor = t.primary, spotColor = t.primary)
             .clip(shape)
-            .background(Brush.horizontalGradient(colors))
+            .background(Brush.horizontalGradient(t.hero))
             .clickable(onClick = onClick)
     ) {
         Row(Modifier.padding(start = 20.dp, top = 18.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,16 +134,11 @@ fun HeroCard(onClick: () -> Unit) {
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Brush.horizontalGradient(listOf(Color(0xFF2F7BFF), Color(0xFF0B3FD6))))
+                        .background(Brush.horizontalGradient(t.fab))
                         .padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Image(
-                        painterResource(R.drawable.ic_n_scan),
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(Color.White),
-                        modifier = Modifier.size(20.dp)
-                    )
+                    DuoIcon(AppIcons.scan, Color.White, Color.White, size = 20.dp)
                     Spacer(Modifier.width(8.dp))
                     Text("Mulai Scan", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Text("  ›", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -202,13 +151,15 @@ fun HeroCard(onClick: () -> Unit) {
 
 @Composable
 fun PdfBadge() {
-    Image(painterResource(R.drawable.ic_t_pdf), contentDescription = null, modifier = Modifier.size(46.dp))
+    val t = LocalAppTheme.current
+    DuoIcon(AppIcons.pdf, ink = t.ink, accent = t.accent(AppIcons.pdf.accent), size = 46.dp)
 }
 
 // ---------------------------------------------------------------- Bar bawah
 
 @Composable
 fun BottomBar(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
+    val t = LocalAppTheme.current
     Box(Modifier.fillMaxWidth().height(104.dp)) {
         Surface(
             modifier = Modifier
@@ -221,11 +172,11 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
             shadowElevation = 12.dp
         ) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                NavItem(Modifier.weight(1f), R.drawable.ic_n_home, "Home", tab == 0) { onTab(0) }
-                NavItem(Modifier.weight(1f), R.drawable.ic_n_file, "File", tab == 1) { onTab(1) }
+                NavItem(Modifier.weight(1f), AppIcons.home, "Home", tab == 0) { onTab(0) }
+                NavItem(Modifier.weight(1f), AppIcons.folder, "File", tab == 1) { onTab(1) }
                 Spacer(Modifier.weight(1f))
-                NavItem(Modifier.weight(1f), R.drawable.ic_n_tools, "Tools", tab == 2) { onTab(2) }
-                NavItem(Modifier.weight(1f), R.drawable.ic_n_gear, "Setting", tab == 3) { onTab(3) }
+                NavItem(Modifier.weight(1f), AppIcons.tools, "Tools", tab == 2) { onTab(2) }
+                NavItem(Modifier.weight(1f), AppIcons.settings, "Setting", tab == 3) { onTab(3) }
             }
         }
         Box(
@@ -242,68 +193,29 @@ fun BottomBar(tab: Int, onTab: (Int) -> Unit, onCamera: () -> Unit) {
                     .fillMaxSize()
                     .shadow(8.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF3A86FF), Color(0xFF0B3FD6))))
+                    .background(Brush.linearGradient(t.fab))
                     .clickable(onClick = onCamera),
                 contentAlignment = Alignment.Center
             ) {
-                Image(
-                    painterResource(R.drawable.ic_n_scan),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(Color.White),
-                    modifier = Modifier.size(32.dp)
-                )
+                DuoIcon(AppIcons.scan, Color.White, Color.White, size = 32.dp)
             }
         }
     }
 }
 
 @Composable
-fun NavItem(modifier: Modifier, icon: Int, label: String, selected: Boolean, onClick: () -> Unit) {
-    val col = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+fun NavItem(modifier: Modifier, icon: IconDef, label: String, selected: Boolean, onClick: () -> Unit) {
+    val col = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.70f)
     Column(
         modifier.clickable(onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(painterResource(icon), contentDescription = null, colorFilter = ColorFilter.tint(col), modifier = Modifier.size(26.dp))
+        DuoIcon(icon, ink = col, accent = col, size = 26.dp)
         Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = col)
         Box(
             Modifier.padding(top = 3.dp).width(32.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
                 .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
         )
-    }
-}
-
-// ---------------------------------------------------------------- Ikon aksi (digambar)
-
-@Composable
-fun EyeIcon(color: Color, modifier: Modifier = Modifier.size(22.dp)) {
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        val path = Path().apply {
-            moveTo(0f, h / 2); quadraticBezierTo(w / 2, -h * 0.30f, w, h / 2)
-            quadraticBezierTo(w / 2, h * 1.30f, 0f, h / 2); close()
-        }
-        drawPath(path, color, style = Stroke(width = 2.4.dp.toPx()))
-        drawCircle(color, radius = h * 0.17f, center = Offset(w / 2, h / 2))
-    }
-}
-
-@Composable
-fun ShareIcon(color: Color, modifier: Modifier = Modifier.size(22.dp)) {
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        val a = Offset(w * 0.80f, h * 0.18f); val b = Offset(w * 0.20f, h * 0.50f); val c = Offset(w * 0.80f, h * 0.82f)
-        val sw = 2.2.dp.toPx()
-        drawLine(color, a, b, strokeWidth = sw, cap = StrokeCap.Round)
-        drawLine(color, b, c, strokeWidth = sw, cap = StrokeCap.Round)
-        for (p in listOf(a, b, c)) drawCircle(color, radius = w * 0.14f, center = p)
-    }
-}
-
-@Composable
-fun MoreIcon(color: Color, modifier: Modifier = Modifier.size(22.dp)) {
-    Canvas(modifier) {
-        for (i in 0..2) drawCircle(color, radius = size.width * 0.085f, center = Offset(size.width / 2, size.height * (0.2f + 0.3f * i)))
     }
 }
 
@@ -316,35 +228,57 @@ fun FolderChip(label: String, selected: Boolean, onClick: () -> Unit) {
 // ---------------------------------------------------------------- Pengaturan
 
 @Composable
-fun ThemeSegment(mode: Int, onMode: (Int) -> Unit) {
+fun ThemePicker(selected: Int, onSelect: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Mode tampilan", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .shadow(3.dp, RoundedCornerShape(18.dp))
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Text("Tema aplikasi", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
         ) {
-            listOf(2 to "☀️ Terang", 1 to "🌙 Gelap", 0 to "📱 Sistem").forEach { (m, label) ->
-                val sel = mode == m
-                Box(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent)
-                        .clickable { onMode(m) }
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        label,
-                        fontSize = 14.sp,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                        color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                    )
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                THEMES.chunked(2).forEachIndexed { r, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEachIndexed { c, th ->
+                            val i = r * 2 + c
+                            val sel = i == selected
+                            Column(
+                                Modifier.weight(1f).clickable { onSelect(i) },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(68.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Brush.linearGradient(listOf(th.bg[0], th.bg[1], th.bg[2])))
+                                        .border(
+                                            if (sel) 2.5.dp else 1.dp,
+                                            if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                ) {
+                                    Row(
+                                        Modifier.align(Alignment.BottomStart).padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(Modifier.width(26.dp).height(7.dp).clip(RoundedCornerShape(4.dp)).background(th.primary))
+                                        Box(Modifier.width(14.dp).height(7.dp).clip(RoundedCornerShape(4.dp)).background(th.ink.copy(alpha = 0.6f)))
+                                    }
+                                    if (sel) {
+                                        Box(
+                                            Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                            contentAlignment = Alignment.Center
+                                        ) { Text("✓", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                                Text(th.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                                Text("(${th.sub})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
         }
@@ -467,7 +401,6 @@ fun FileRow(
     var menu by remember { mutableStateOf(false) }
     val date = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(f.lastModified()))
     val where = if (folder.isEmpty()) "" else " • 📁 $folder"
-    val ink = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
     Card(
         Modifier.fillMaxWidth().clickable { onOpen() },
         shape = RoundedCornerShape(20.dp),
@@ -491,10 +424,16 @@ fun FileRow(
                 )
             }
             Box(Modifier.width(1.dp).height(34.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)))
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onOpen), contentAlignment = Alignment.Center) { EyeIcon(ink) }
-            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onShare), contentAlignment = Alignment.Center) { ShareIcon(ink) }
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onOpen), contentAlignment = Alignment.Center) {
+                ThemedIcon(AppIcons.eye, 22.dp)
+            }
+            Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onShare), contentAlignment = Alignment.Center) {
+                ThemedIcon(AppIcons.share, 22.dp)
+            }
             Box {
-                Box(Modifier.size(40.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) { MoreIcon(ink) }
+                Box(Modifier.size(40.dp).clip(CircleShape).clickable { menu = true }, contentAlignment = Alignment.Center) {
+                    ThemedIcon(AppIcons.more, 22.dp)
+                }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Alat PDF…") }, onClick = { menu = false; onTools() })
                     DropdownMenuItem(text = { Text("Cetak") }, onClick = { menu = false; onPrint() })

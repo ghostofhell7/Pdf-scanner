@@ -1,4 +1,4 @@
-# PDF Scanner v2.3 (Android) by Andrian
+# PDF Scanner v2.4 (Android) by Andrian
 
 Aplikasi Android untuk **scan, konversi, dan olah PDF**. Tanpa batas scan, tanpa iklan. APK dibangun otomatis oleh GitHub Actions.
 
@@ -10,11 +10,20 @@ Aplikasi Android untuk **scan, konversi, dan olah PDF**. Tanpa batas scan, tanpa
 - **Setting:** tema (sistem/gelap/terang), ukuran kertas (A4/Letter), kualitas foto, cadangan Google Drive, server konversi, tanda tangan.
 - Ikon memakai emoji agar proyek tetap ringan. Halaman crop/filter/preview scan memakai layar bawaan Google ML Kit.
 
+**Baru di v2.4 (redesign ikon + 6 tema)**
+- **Sistem ikon "Premium Minimalist Duotone"** berbasis vektor (path SVG digambar langsung oleh Compose), jadi tajam di semua ukuran layar dan ringan (tanpa bitmap, tanpa emoji). 27 ikon: Scan Kamera, Scan KTP/ID, Foto→PDF, Office→PDF, Gabung, OCR, File/Folder, Edit, Kompres, Pisah, Proteksi, Bagikan, Pengaturan, Riwayat, Cetak, Word, Excel, Gambar, Cari, Watermark, Perjelas, ikon PDF, serta navigasi (Home, Tools, Scan), mata, dan menu.
+- Komponen yang dipakai ulang: `DuoIcon` (menggambar ikon dengan 2 warna: *ink* mengikuti tema, *accent* warna khas tiap fitur) dan `ThemedIcon` (otomatis memakai tema aktif).
+- **6 tema:** Dark Blue (Elegan), Dark Black (Modern), Forest Green (Refresh), Warm Brown (Hangat), Light Clean (Bersih), Graphite Grey (Netral). Pilih di Setting → Tema aplikasi. Warna aksen tiap ikon disesuaikan dengan tema agar tetap kontras dan tidak seragam biru.
+- **Logo PDF Scanner di kiri atas dan ikon launcher tidak diubah** (tetap berkas `logo_app.png` dan `ic_launcher_fg.png`).
+- Mengubah ikon: edit `tools/icons_spec.py`, jalankan `python3 tools/icons_spec.py --preview`; berkas `DuoIcons.kt` dibuat otomatis dan pratinjau PNG disimpan di `/tmp`.
+- Latar belakang dashboard kini: *Ikuti tema* atau foto sendiri.
+- Belum ada: pilihan bahasa dan jenis huruf yang tampak di mockup.
+
 **Baru di v2.3 (desain referensi kedua)**
 - Ikon aplikasi (launcher, adaptive icon) dan logo di header memakai gambar kamera + PDF dari Anda.
 - Tampilan terang bergaya kartu putih dengan bayangan lembut, judul "PDF **Scanner**" berwarna, bagian *Fitur Utama* dan *File Terbaru* dengan penanda biru, tombol *Mulai Scan*, bar bawah mengambang dengan tombol scan besar di tengah.
-- Ikon gambar beresolusi tinggi (digambar ulang, latar transparan) untuk semua fitur: kamera, KTP, foto, Office, gabung, OCR, Word, Excel, cari, pisah, kompres, kunci, edit, watermark, perjelas, folder, serta ilustrasi pada kartu *Scan Sekarang*. Sumber pembuat ikon ada di `tools/gen_icons.py`.
-- **Mode Terang / Gelap / Sistem** kini berupa tombol pilihan di bagian atas Setting (bawaan: Terang). Latar belakang dashboard tetap bisa diganti.
+- Ilustrasi pada kartu *Scan Sekarang* (`hero_scan.png`) dibuat oleh `tools/gen_icons.py`.
+- Mode tampilan kini dipilih lewat 6 tema (lihat v2.4).
 - Baris file punya tombol cepat: lihat (mata), bagikan, dan menu ⋮.
 
 **Baru di v2.2**

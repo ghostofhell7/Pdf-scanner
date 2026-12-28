@@ -17,7 +17,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -68,17 +67,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.reload(this)
         setContent {
-            val sys = isSystemInDarkTheme()
-            var mode by remember { mutableStateOf(Prefs.theme(this@MainActivity)) }
-            val dark = when (mode) {
-                1 -> true
-                2 -> false
-                else -> sys
-            }
-            MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme) {
-                App(this@MainActivity, dark, mode) {
-                    mode = it
-                    Prefs.setTheme(this@MainActivity, it)
+            var idx by remember { mutableStateOf(Prefs.theme6(this@MainActivity).coerceIn(0, THEMES.size - 1)) }
+            val t = THEMES[idx]
+            CompositionLocalProvider(LocalAppTheme provides t) {
+                MaterialTheme(colorScheme = t.scheme()) {
+                    App(this@MainActivity, t.dark, idx) {
+                        idx = it
+                        Prefs.setTheme6(this@MainActivity, it)
+                    }
                 }
             }
         }
@@ -450,37 +446,37 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
     // ---------------------------------------------------------- Daftar ubin
 
     val homeTiles = listOf(
-        TileSpec(R.drawable.ic_t_camera, "Scan Kamera", "Crop & Filter", Color(0xFF3B82F6)) { startScan("doc") },
-        TileSpec(R.drawable.ic_t_id, "Scan KTP/ID", "2 Sisi, 1 halaman", Color(0xFF22C55E)) { startScan("id") },
-        TileSpec(R.drawable.ic_t_photo, "Foto → PDF", "Banyak foto", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
-        TileSpec(R.drawable.ic_t_office, "Office → PDF", "Word, Excel, PPT", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) },
-        TileSpec(R.drawable.ic_t_merge, "Gabung PDF", "Satukan file", Color(0xFF8B5CF6)) { showMerge = true },
-        TileSpec(R.drawable.ic_t_ocr, "Salin Teks", "OCR dari foto", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") }
+        TileSpec(AppIcons.camera, "Scan Kamera", "Crop & Filter") { startScan("doc") },
+        TileSpec(AppIcons.id, "Scan KTP/ID", "2 Sisi, 1 halaman") { startScan("id") },
+        TileSpec(AppIcons.photoPdf, "Foto → PDF", "Banyak foto") { enhanceNext = false; imagesPicker.launch("image/*") },
+        TileSpec(AppIcons.office, "Office → PDF", "Word, Excel, PPT") { docPicker.launch(arrayOf("*/*")) },
+        TileSpec(AppIcons.merge, "Gabung PDF", "Satukan file") { showMerge = true },
+        TileSpec(AppIcons.ocr, "Salin Teks", "OCR dari foto") { ocrPicker.launch("image/*") }
     )
 
     val createTiles = listOf(
-        TileSpec(R.drawable.ic_t_camera, "Scan Kamera", "Deteksi tepi & crop otomatis", Color(0xFF3B82F6)) { startScan("doc") },
-        TileSpec(R.drawable.ic_t_id, "Scan KTP/ID", "Depan-belakang dalam satu halaman", Color(0xFF22C55E)) { startScan("id") },
-        TileSpec(R.drawable.ic_t_photo, "Foto → PDF", "Banyak foto sekaligus", Color(0xFFF59E0B)) { enhanceNext = false; imagesPicker.launch("image/*") },
-        TileSpec(R.drawable.ic_t_sparkle, "Perjelas Foto", "Pertajam & putihkan kertas", Color(0xFFEC4899)) { enhanceNext = true; imagesPicker.launch("image/*") },
-        TileSpec(R.drawable.ic_t_office, "Office → PDF", "Word, Excel, PowerPoint", Color(0xFF2563EB)) { docPicker.launch(arrayOf("*/*")) }
+        TileSpec(AppIcons.camera, "Scan Kamera", "Deteksi tepi & crop otomatis") { startScan("doc") },
+        TileSpec(AppIcons.id, "Scan KTP/ID", "Depan-belakang dalam satu halaman") { startScan("id") },
+        TileSpec(AppIcons.photoPdf, "Foto → PDF", "Banyak foto sekaligus") { enhanceNext = false; imagesPicker.launch("image/*") },
+        TileSpec(AppIcons.sparkle, "Perjelas Foto", "Pertajam & putihkan kertas") { enhanceNext = true; imagesPicker.launch("image/*") },
+        TileSpec(AppIcons.office, "Office → PDF", "Word, Excel, PowerPoint") { docPicker.launch(arrayOf("*/*")) }
     )
     val convertTiles = listOf(
-        TileSpec(R.drawable.ic_t_word, "PDF → Word", "Konversi ke .docx", Color(0xFF2563EB)) { pick("docx") },
-        TileSpec(R.drawable.ic_t_excel, "PDF → Excel", "Konversi ke .xlsx", Color(0xFF16A34A)) { pick("xlsx") },
-        TileSpec(R.drawable.ic_t_photo, "PDF → Gambar", "Simpan ke Galeri", Color(0xFFF59E0B)) { pick("images") },
-        TileSpec(R.drawable.ic_t_ocr, "OCR Foto", "Foto menjadi teks", Color(0xFF14B8A6)) { ocrPicker.launch("image/*") },
-        TileSpec(R.drawable.ic_t_search, "PDF Bisa Dicari", "OCR pada hasil scan", Color(0xFF0EA5E9)) { pick("ocr") }
+        TileSpec(AppIcons.word, "PDF → Word", "Konversi ke .docx") { pick("docx") },
+        TileSpec(AppIcons.excel, "PDF → Excel", "Konversi ke .xlsx") { pick("xlsx") },
+        TileSpec(AppIcons.image, "PDF → Gambar", "Simpan ke Galeri") { pick("images") },
+        TileSpec(AppIcons.ocr, "OCR Foto", "Foto menjadi teks") { ocrPicker.launch("image/*") },
+        TileSpec(AppIcons.search, "PDF Bisa Dicari", "OCR pada hasil scan") { pick("ocr") }
     )
     val editTiles = listOf(
-        TileSpec(R.drawable.ic_t_merge, "Gabung PDF", "Satukan beberapa file", Color(0xFF8B5CF6)) { showMerge = true },
-        TileSpec(R.drawable.ic_t_split, "Pisah PDF", "Pecah halaman PDF", Color(0xFFEF4444)) { pick("split") },
-        TileSpec(R.drawable.ic_t_compress, "Kompres PDF", "Kurangi ukuran file", Color(0xFF14B8A6)) { pick("compress") },
-        TileSpec(R.drawable.ic_t_lock, "Proteksi PDF", "Kata sandi dokumen", Color(0xFFF59E0B)) { pick("protect") },
-        TileSpec(R.drawable.ic_t_edit, "Edit PDF", "Teks, tanda tangan, gambar", Color(0xFF3B82F6)) { pick("edit") },
-        TileSpec(R.drawable.ic_t_drop, "Watermark", "Tulisan transparan", Color(0xFF64748B)) { pick("wm") },
-        TileSpec(R.drawable.ic_t_sparkle, "Perjelas PDF", "Upscale dokumen", Color(0xFFEC4899)) { pick("enhance") },
-        TileSpec(R.drawable.ic_t_folder, "Riwayat & Folder", "Kelola dokumen", Color(0xFF22C55E)) { tab = 1 }
+        TileSpec(AppIcons.merge, "Gabung PDF", "Satukan beberapa file") { showMerge = true },
+        TileSpec(AppIcons.split, "Pisah PDF", "Pecah halaman PDF") { pick("split") },
+        TileSpec(AppIcons.compress, "Kompres PDF", "Kurangi ukuran file") { pick("compress") },
+        TileSpec(AppIcons.protect, "Proteksi PDF", "Kata sandi dokumen") { pick("protect") },
+        TileSpec(AppIcons.edit, "Edit PDF", "Teks, tanda tangan, gambar") { pick("edit") },
+        TileSpec(AppIcons.drop, "Watermark", "Tulisan transparan") { pick("wm") },
+        TileSpec(AppIcons.sparkle, "Perjelas PDF", "Upscale dokumen") { pick("enhance") },
+        TileSpec(AppIcons.folder, "Riwayat & Folder", "Kelola dokumen") { tab = 1 }
     )
 
     val fileRow: @Composable (File) -> Unit = { f ->
@@ -515,8 +511,7 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
             )
             Box(Modifier.fillMaxSize().background(if (dark) Color(0xB3000000) else Color(0x99FFFFFF)))
         } else {
-            val preset = BG_PRESETS[bgChoice.coerceIn(0, BG_PRESETS.size - 1)]
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (dark) preset.dark else preset.light)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(LocalAppTheme.current.bg)))
         }
         Surface(
             color = Color.Transparent,
@@ -572,12 +567,7 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                                         .clickable { tab = 3 },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Image(
-                                        painterResource(R.drawable.ic_n_gear),
-                                        contentDescription = null,
-                                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)),
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                                    ThemedIcon(AppIcons.settings, 26.dp)
                                 }
                             }
                         }
@@ -641,10 +631,10 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             item { Text("Pengaturan", fontSize = 24.sp, fontWeight = FontWeight.Bold) }
-                            item { ThemeSegment(themeMode) { onTheme(it) } }
+                            item { ThemePicker(themeMode) { onTheme(it) } }
                             item {
                                 SettingGroup("Tampilan") {
-                                    SettingRow("Latar belakang dashboard", (BG_PRESETS.map { it.name } + "Foto sendiri")[bgSel.coerceIn(0, 5)]) { choice = "bg" }
+                                    SettingRow("Latar belakang dashboard", if (bgSel == 5) "Foto sendiri" else "Ikuti tema") { choice = "bg" }
                                 }
                             }
                             item {
@@ -696,7 +686,7 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
                             }
                             item {
                                 SettingGroup("Tentang") {
-                                    SettingRow("PDF Scanner by Andrian", "v2.3") { }
+                                    SettingRow("PDF Scanner by Andrian", "v2.4") { }
                                 }
                             }
                         }
@@ -827,15 +817,12 @@ fun App(activity: Activity, dark: Boolean, themeMode: Int, onTheme: (Int) -> Uni
         ) { Prefs.setCamMode(ctx, it); prefTick++; choice = "" }
         "bg" -> ChoiceDialog(
             "Latar belakang dashboard",
-            BG_PRESETS.map { it.name } + "Foto dari galeri…",
-            Prefs.bg(ctx),
+            listOf("Ikuti tema", "Foto dari galeri…"),
+            if (Prefs.bg(ctx) == 5) 1 else 0,
             { choice = "" }
         ) { i ->
             choice = ""
-            if (i == 5) bgPicker.launch("image/*") else { Prefs.setBg(ctx, i); prefTick++ }
-        }
-        "theme" -> ChoiceDialog("Tema", listOf("Ikuti sistem", "Gelap", "Terang"), themeMode, { choice = "" }) {
-            onTheme(it); choice = ""
+            if (i == 1) bgPicker.launch("image/*") else { Prefs.setBg(ctx, 0); prefTick++ }
         }
         "paper" -> ChoiceDialog("Ukuran kertas", listOf("A4", "Letter"), Prefs.paper(ctx), { choice = "" }) {
             Prefs.setPaper(ctx, it); Prefs.reload(ctx); prefTick++; choice = ""
